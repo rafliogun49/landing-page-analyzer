@@ -106,6 +106,10 @@ export const issueSchema = z.object({
 });
 export type Issue = z.infer<typeof issueSchema>;
 
+/** An Issue whose Evidence was found on the page; `pin` is the top-left of the matched block as 0..1 of the page size. */
+export const pinnedIssueSchema = issueSchema.extend({ pin: z.object({ x: z.number(), y: z.number() }) });
+export type PinnedIssue = z.infer<typeof pinnedIssueSchema>;
+
 /** What the model must return: an insufficient_content verdict, or a full Analysis. */
 export const modelAnalysisSchema = z.discriminatedUnion("verdict", [
   z.object({ verdict: z.literal("insufficient_content"), reason: z.string().min(1) }),
@@ -140,7 +144,9 @@ export type ScoreEvent = z.infer<typeof scoreEventSchema>;
 export const analysisResultSchema = z.object({
   summary: pageSummarySchema,
   score: scoreEventSchema,
-  issues: z.array(issueSchema),
+  issues: z.array(pinnedIssueSchema),
+  /** Short note shown when fewer than 3 Issues could be verified against the page. */
+  note: z.string().optional(),
 });
 export type AnalysisResult = z.infer<typeof analysisResultSchema>;
 
@@ -148,7 +154,8 @@ export const analysisEventSchema = z.discriminatedUnion("event", [
   z.object({ event: z.literal("step"), data: stepEventSchema }),
   z.object({ event: z.literal("summary"), data: pageSummarySchema }),
   z.object({ event: z.literal("score"), data: scoreEventSchema }),
-  z.object({ event: z.literal("issue"), data: issueSchema }),
+  z.object({ event: z.literal("issue"), data: pinnedIssueSchema }),
+  z.object({ event: z.literal("note"), data: z.object({ message: z.string() }) }),
   z.object({ event: z.literal("screenshot"), data: screenshotEventSchema }),
   z.object({
     event: z.literal("unreadable"),

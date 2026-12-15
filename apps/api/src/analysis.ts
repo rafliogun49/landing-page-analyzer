@@ -1,4 +1,4 @@
-import { modelAnalysisSchema, type AnalysisResult } from "@lpa/shared";
+import { modelAnalysisSchema, type AnalysisResult, type Issue } from "@lpa/shared";
 import type { OpenRouterTransport } from "./deps";
 import { buildAnalysisMessages } from "./analysis-prompt";
 import { logLlmCall } from "./llm-log";
@@ -7,8 +7,11 @@ import { callOpenRouter } from "./openrouter-call";
 import type { PageOutline } from "./outline";
 import { computeScore } from "./scorer";
 
+/** The Analysis as the model gave it: Issues are not yet checked against the page, so they have no pins. */
+export type UncheckedAnalysis = Omit<AnalysisResult, "issues" | "note"> & { issues: Issue[] };
+
 export type AnalysisOutcome =
-  | { kind: "analysis"; result: AnalysisResult }
+  | { kind: "analysis"; result: UncheckedAnalysis }
   | { kind: "insufficient_content"; reason: string }
   | { kind: "failed"; error: string };
 
@@ -24,10 +27,12 @@ export async function runAnalysis(
   analysisId: string,
   outline: PageOutline,
   signal?: AbortSignal,
+  /** Quotes from a first attempt that were not found on the page; set on the single Evidence retry. */
+  failedQuotes?: string[],
 ): Promise<AnalysisOutcome> {
-  const messages = buildAnalysisMessages(outline);
+  const messages = buildAnalysisMessages(outline, failedQuotes);
   const result = await callOpenRouter(transport, ANALYSIS_MODEL, messages, signal);
-  const log = { analysisId, step: "analysis", model: ANALYSIS_MODEL.model, attempt: 1, input: messages, result };
+  const log = { analysisId, step: "analysis", model: ANALYSIS_MODEL.model, attempt: failedQuotes ? 2 : 1, input: messages, result };
 
   if (result.status !== "ok") {
     await logLlmCall(db, log);

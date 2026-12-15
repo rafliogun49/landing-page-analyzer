@@ -47,9 +47,16 @@ Otherwise:
    "friction_objections":{"rating":1-5,"reason":"..."}},
  "issues":[{"severity":"high|medium|low","section":"...","evidence":"...","visual":true|false,"title":"...","why":"...","fix":"..."}]}`;
 
-export function buildAnalysisMessages(outline: PageOutline): ChatMessage[] {
-  return [
+export function buildAnalysisMessages(outline: PageOutline, failedQuotes?: string[]): ChatMessage[] {
+  const messages: ChatMessage[] = [
     { role: "system", content: ANALYSIS_SYSTEM_PROMPT },
     { role: "user", content: `Here is the landing page outline.\n\n${outline.text}` },
   ];
+  if (failedQuotes?.length) {
+    messages.push({
+      role: "user",
+      content: `These quotes from your previous answer do not appear on the page, word for word:\n${failedQuotes.map((q) => `- "${q}"`).join("\n")}\n\nAnswer again. Every evidence quote must be copied exactly from the outline. Do not reuse the quotes above.`,
+    });
+  }
+  return messages;
 }

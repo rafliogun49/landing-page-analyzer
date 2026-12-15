@@ -1,4 +1,4 @@
-import { normalizeUrl, type Issue, type PageSummary, type ScoreEvent, UNREADABLE_MESSAGES, type ScreenshotEvent, type StepEvent, type StepName, type UnreadableReason } from "@lpa/shared";
+import { normalizeUrl, type PinnedIssue, type PageSummary, type ScoreEvent, UNREADABLE_MESSAGES, type ScreenshotEvent, type StepEvent, type StepName, type UnreadableReason } from "@lpa/shared";
 import { useRef, useState, type FormEvent } from "react";
 import { Logo } from "./Logo";
 import { Results } from "./Results";
@@ -27,7 +27,8 @@ export function App() {
   const [unreadable, setUnreadable] = useState<{ reason: UnreadableReason; message: string } | null>(null);
   const [summary, setSummary] = useState<PageSummary | null>(null);
   const [score, setScore] = useState<ScoreEvent | null>(null);
-  const [issues, setIssues] = useState<Issue[]>([]);
+  const [issues, setIssues] = useState<PinnedIssue[]>([]);
+  const [note, setNote] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   async function onSubmit(e: FormEvent) {
@@ -45,6 +46,7 @@ export function App() {
     setSummary(null);
     setScore(null);
     setIssues([]);
+    setNote(null);
     setUrl(normalized);
     setPhase("analyzing");
     abortRef.current?.abort();
@@ -65,6 +67,8 @@ export function App() {
         } else if (msg.event === "issue") {
           const issue = msg.data;
           setIssues((prev) => [...prev, issue]);
+        } else if (msg.event === "note") {
+          setNote(msg.data.message);
         } else if (msg.event === "unreadable") {
           setUnreadable(msg.data);
           finished = true;
@@ -93,6 +97,7 @@ export function App() {
     setSummary(null);
     setScore(null);
     setIssues([]);
+    setNote(null);
   }
 
   return (
@@ -114,7 +119,7 @@ export function App() {
         ) : unreadable ? (
           <Unreadable url={url} reason={unreadable.reason} message={unreadable.message} onReset={reset} />
         ) : score && summary && phase === "finished" ? (
-          <Results url={url} summary={summary} score={score} issues={issues} onReset={reset} />
+          <Results url={url} summary={summary} score={score} issues={issues} shot={shot} note={note} onReset={reset} />
         ) : (
           <Timeline url={url} steps={steps} shot={shot} error={streamError} done={phase === "finished"} onReset={reset} />
         )}
