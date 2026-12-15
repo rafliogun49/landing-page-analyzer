@@ -1,0 +1,13 @@
+# Assessment document (kept local only)
+brief/*.pdf
+
+# Dependencies & builds
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
