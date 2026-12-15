@@ -71,6 +71,17 @@ export const screenshotEventSchema = z.object({
 });
 export type ScreenshotEvent = z.infer<typeof screenshotEventSchema>;
 
+/** What the vision model must return: a short written account of how the page looks. */
+export const visualReadSchema = z.object({
+  firstScreen: z.string().min(1),
+  ctaProminence: z.string().min(1),
+  visualHierarchy: z.string().min(1),
+  contrast: z.string().min(1),
+  clutter: z.string().min(1),
+  imageryFit: z.string().min(1),
+});
+export type VisualRead = z.infer<typeof visualReadSchema>;
+
 export const CRITERIA = [
   { key: "offer_clarity", name: "Offer clarity", weight: 25 },
   { key: "primary_action", name: "Primary Action", weight: 25 },

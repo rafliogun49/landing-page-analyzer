@@ -1,5 +1,6 @@
 import type { ZodType } from "zod";
 import type { OpenRouterTransport } from "./deps";
+import { imagePlaceholders } from "./image-placeholder";
 import { logLlmCall } from "./llm-log";
 import { CHAINS, type Step } from "./models";
 import { callOpenRouter, type ChatMessage } from "./openrouter-call";
@@ -28,12 +29,13 @@ const stripFence = (s: string) => s.trim().replace(/^```(?:json)?\s*/i, "").repl
 export async function callModel<T>(req: ModelRequest<T>): Promise<ModelResult<T>> {
   const errors: string[] = [];
   let attempt = 0;
+  const loggedInput = imagePlaceholders(req.messages);
   for (const base of CHAINS[req.step]) {
     if (req.signal?.aborted) break;
     const cfg = req.timeoutMs ? { ...base, timeoutMs: req.timeoutMs } : base;
     attempt++;
     const result = await callOpenRouter(req.transport, cfg, req.messages, req.signal);
-    const log = { analysisId: req.analysisId, step: req.step, model: cfg.model, attempt, input: req.messages, result };
+    const log = { analysisId: req.analysisId, step: req.step, model: cfg.model, attempt, input: loggedInput, result };
 
     if (result.status !== "ok") {
       await logLlmCall(req.db, log);

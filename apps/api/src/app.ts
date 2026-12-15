@@ -5,10 +5,11 @@ import type { Bindings, Deps, Env } from "./deps";
 import { runAnalysis } from "./analysis";
 import { buildOutline, MIN_WORDS } from "./outline";
 import { looksBlocked } from "./render-page";
+import { runVisualRead } from "./visual-read";
 import { realDeps } from "./real-deps";
 
-/** Steps still stubbed until their tickets land: Visual Read (#9) and Evidence check (#8). */
-const stubStep = async (send: (e: AnalysisEvent) => Promise<void>, name: "look" | "check", label: string) => {
+/** Step still stubbed until its ticket lands: Evidence check (#8). */
+const stubStep = async (send: (e: AnalysisEvent) => Promise<void>, name: "check", label: string) => {
   await send({ event: "step", data: { name, status: "active" } });
   await send({ event: "step", data: { name, status: "done", detail: label } });
 };
@@ -84,10 +85,15 @@ export function createApp(makeDeps: (env: Bindings) => Deps = realDeps) {
           data: { name: "read", status: "done", detail: `${plural(sections, "section")}, ${plural(words, "word")}, ${plural(buttons, "button")}` },
         });
 
-        await stubStep(send, "look", "Looked at the design");
+        await send({ event: "step", data: { name: "look", status: "active" } });
+        const visualRead = await runVisualRead(deps.openrouter, c.env.DB, id, rendered.page, c.req.raw.signal, deps.modelTimeoutMs);
+        await send({
+          event: "step",
+          data: { name: "look", status: "done", detail: visualRead ? "Looked at the design" : "Couldn't look at the design" },
+        });
 
         await send({ event: "step", data: { name: "analyze", status: "active" } });
-        const outcome = await runAnalysis(deps.openrouter, c.env.DB, id, outline, c.req.raw.signal, deps.modelTimeoutMs);
+        const outcome = await runAnalysis(deps.openrouter, c.env.DB, id, outline, c.req.raw.signal, deps.modelTimeoutMs, visualRead);
         if (outcome.kind === "failed") {
           await c.env.DB.prepare("UPDATE analyses SET status = 'error' WHERE id = ?").bind(id).run();
           await send({ event: "error", data: { message: "We couldn't finish analyzing this page. Please try again in a minute." } });

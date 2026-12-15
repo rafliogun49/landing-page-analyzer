@@ -1,10 +1,12 @@
 import type { PageOutline } from "./outline";
+import type { VisualRead } from "@lpa/shared";
 import type { ChatMessage } from "./openrouter-call";
+import { formatVisualRead } from "./visual-read";
 
 /** The Analysis prompt. The README quotes this file, so keep it readable. */
 export const ANALYSIS_SYSTEM_PROMPT = `You are a conversion expert reviewing one landing page for its owner, a small business owner who is not technical. Write in plain English, whatever language the page uses.
 
-You receive an outline of the page: its text grouped into sections, then its buttons, form fields, image alt text and links. Sections marked "(above the fold)" are what a visitor sees without scrolling.
+You receive an outline of the page: its text grouped into sections, then its buttons, form fields, image alt text and links. Sections marked "(above the fold)" are what a visitor sees without scrolling. You may also receive a Visual Read: a description of the page's screenshots written by a design reviewer.
 
 Work in this order.
 
@@ -18,7 +20,7 @@ Work in this order.
    - offer_clarity: is it clear what is offered, to whom, and why it is worth it?
    - primary_action: is the Primary Action obvious, specific and easy to find?
    - trust_proof: reviews, numbers, logos, guarantees, real people.
-   - visual_hierarchy: does the layout lead the eye to the Primary Action? Judge this from the text structure only.
+   - visual_hierarchy: does the layout lead the eye to the Primary Action? Draw on the Visual Read (first screen, hierarchy, contrast, clutter) when there is one; otherwise judge from the text structure only.
    - friction_objections: price, effort, risk, unanswered questions, distracting links or long forms.
    Rate honestly. Do not add a total score; it is calculated elsewhere.
 
@@ -26,7 +28,7 @@ Work in this order.
    - severity: "high", "medium" or "low".
    - section: the name of the section the evidence comes from, such as Hero, Primary CTA, Pricing, Testimonials, Navigation or Footer.
    - evidence: a quote copied word for word from the outline, in the page's own language. Never paraphrase, translate or invent it. Keep it short, one sentence or less. If the problem is something missing, quote the nearest text that shows the gap.
-   - visual: true only if the problem is about how the page looks rather than what it says.
+   - visual: true only if the problem is about how the page looks rather than what it says, as the Visual Read describes it. A visual Issue still quotes the text of the element it is about, such as the button label or headline.
    - title: one plain sentence naming the problem.
    - why: one or two sentences on how it costs the owner visitors.
    - fix: one concrete change, with example wording where it helps.
@@ -47,9 +49,10 @@ Otherwise:
    "friction_objections":{"rating":1-5,"reason":"..."}},
  "issues":[{"severity":"high|medium|low","section":"...","evidence":"...","visual":true|false,"title":"...","why":"...","fix":"..."}]}`;
 
-export function buildAnalysisMessages(outline: PageOutline): ChatMessage[] {
+export function buildAnalysisMessages(outline: PageOutline, visualRead?: VisualRead | null): ChatMessage[] {
+  const visual = visualRead ? `\n\nVisual Read of the screenshots:\n${formatVisualRead(visualRead)}` : "";
   return [
     { role: "system", content: ANALYSIS_SYSTEM_PROMPT },
-    { role: "user", content: `Here is the landing page outline.\n\n${outline.text}` },
+    { role: "user", content: `Here is the landing page outline.\n\n${outline.text}${visual}` },
   ];
 }

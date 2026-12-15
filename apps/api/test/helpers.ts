@@ -31,3 +31,18 @@ export const completion = (content: unknown, extra: Record<string, unknown> = {}
   },
 });
 
+
+/** A valid Visual Read as a vision model would return it. */
+export function visualReadContent() {
+  return {
+    firstScreen: "A calm white hero with a large headline and one blue button.",
+    ctaProminence: "The blue Start free trial button is the strongest element on the first screen.",
+    visualHierarchy: "Headline, then button, then logos; the eye moves down in a clear order.",
+    contrast: "The grey subtitle text is low contrast against the white background.",
+    clutter: "Little clutter; plenty of whitespace around the hero.",
+    imageryFit: "The product screenshot matches the workspace offer.",
+  };
+}
+
+/** True when an OpenRouter request body carries images, i.e. it is a Visual Read call. */
+export const isVisualRequest = (body: any) => JSON.stringify(body?.messages ?? []).includes('"image_url"');

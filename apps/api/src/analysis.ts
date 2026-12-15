@@ -1,4 +1,4 @@
-import { modelAnalysisSchema, type AnalysisResult } from "@lpa/shared";
+import { modelAnalysisSchema, type AnalysisResult, type VisualRead } from "@lpa/shared";
 import type { OpenRouterTransport } from "./deps";
 import { buildAnalysisMessages } from "./analysis-prompt";
 import { callModel } from "./router";
@@ -20,13 +20,14 @@ export async function runAnalysis(
   outline: PageOutline,
   signal?: AbortSignal,
   timeoutMs?: number,
+  visualRead?: VisualRead | null,
 ): Promise<AnalysisOutcome> {
   const res = await callModel({
     transport,
     db,
     analysisId,
     step: "analysis",
-    messages: buildAnalysisMessages(outline),
+    messages: buildAnalysisMessages(outline, visualRead),
     schema: modelAnalysisSchema,
     signal,
     timeoutMs,
