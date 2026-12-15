@@ -1,0 +1,15 @@
+{
+  "name": "landing-page-analyzer",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.14.0",
+  "scripts": {
+    "dev:api": "pnpm --filter @lpa/api dev",
+    "dev:web": "pnpm --filter @lpa/web dev",
+    "build": "pnpm --filter @lpa/web build",
+    "test": "pnpm --filter @lpa/api test",
+    "typecheck": "pnpm -r typecheck",
+    "release": "pnpm build && pnpm --filter @lpa/api release"
+  },
+  "pnpm": { "onlyBuiltDependencies": ["esbuild", "workerd", "sharp"] }
+}
