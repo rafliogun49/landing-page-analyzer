@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { renderedPageSchema, type RenderedPage } from "@lpa/shared";
 import { createApp } from "../src/app";
 import type { Deps, RenderResult } from "../src/deps";
+import comingSoon from "./fixtures/coming-soon.json";
 import botBlock from "./fixtures/bot-block-zillow.json";
 import healthy from "./fixtures/healthy-notion.json";
 import jsHeavy from "./fixtures/js-heavy-framer.json";
@@ -22,6 +23,7 @@ function parseSSE(text: string) {
     });
 }
 
+const EXPECTED_HEALTHY_DETAIL = "7 sections, 656 words, 110 buttons";
 const page = (fixture: unknown): RenderedPage => renderedPageSchema.parse(fixture);
 
 /** Fake Page Renderer: plays back the queued results, one per render call. */
@@ -152,6 +154,29 @@ describe("Unreadable outcomes", () => {
 
     const row = await env.DB.prepare("SELECT status, unreadable_reason, score FROM analyses").first();
     expect(row).toEqual({ status: "unreadable", unreadable_reason: reason, score: null });
+  });
+});
+
+describe("Reading content", () => {
+  it("refuses a coming-soon page as unreadable for too little content, with the word count", async () => {
+    useRenderer({ kind: "rendered", page: page(comingSoon) });
+    const events = parseSSE(await (await analyze({ url: "https://example.com/" })).text());
+
+    const last = events.at(-1)!;
+    expect(last.event).toBe("unreadable");
+    expect(last.data.reason).toBe("too_little_content");
+    expect(last.data.message).toMatch(/only 10 words/i);
+    expect(events.some((e) => e.event === "done")).toBe(false);
+    const row = await env.DB.prepare("SELECT status, unreadable_reason, score FROM analyses").first();
+    expect(row).toEqual({ status: "unreadable", unreadable_reason: "too_little_content", score: null });
+  });
+
+  it("reports section, word and button counts on the Reading content step of a healthy page", async () => {
+    const events = parseSSE(await (await analyze({ url: "https://example.com/" })).text());
+    const read = events.filter((e) => e.event === "step" && e.data.name === "read");
+    expect(read.map((e) => e.data.status)).toEqual(["active", "done"]);
+    expect(read[1].data.detail).toMatch(/^\d+ sections?, [\d,]+ words, \d+ buttons?$/);
+    expect(read[1].data.detail).toBe(EXPECTED_HEALTHY_DETAIL);
   });
 });
 

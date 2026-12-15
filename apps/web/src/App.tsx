@@ -23,7 +23,7 @@ export function App() {
   const [steps, setSteps] = useState<Partial<Record<StepName, StepState>>>({});
   const [streamError, setStreamError] = useState<string | null>(null);
   const [shot, setShot] = useState<ScreenshotEvent | null>(null);
-  const [unreadable, setUnreadable] = useState<UnreadableReason | null>(null);
+  const [unreadable, setUnreadable] = useState<{ reason: UnreadableReason; message: string } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   async function onSubmit(e: FormEvent) {
@@ -52,7 +52,7 @@ export function App() {
         } else if (msg.event === "screenshot") {
           setShot(msg.data);
         } else if (msg.event === "unreadable") {
-          setUnreadable(msg.data.reason);
+          setUnreadable(msg.data);
           finished = true;
         } else if (msg.event === "done") {
           finished = true;
@@ -95,7 +95,7 @@ export function App() {
         {phase === "home" ? (
           <Home url={url} setUrl={setUrl} error={fieldError} onSubmit={onSubmit} />
         ) : unreadable ? (
-          <Unreadable url={url} reason={unreadable} onReset={reset} />
+          <Unreadable url={url} reason={unreadable.reason} message={unreadable.message} onReset={reset} />
         ) : (
           <Timeline url={url} steps={steps} shot={shot} error={streamError} done={phase === "finished"} onReset={reset} />
         )}
@@ -184,10 +184,11 @@ function Timeline(props: {
 }
 
 const OTHER_REASONS =
-  "The page blocked our visit (bot protection or a login wall) · The link is broken or returns an error · It took longer than 30 seconds to load · It isn't a web page (a PDF or an image)";
+  "The page blocked our visit (bot protection or a login wall) · The link is broken or returns an error · It took longer than 30 seconds to load · It isn't a web page (a PDF or an image) · It has too little text to judge";
 
-function Unreadable(props: { url: string; reason: UnreadableReason; onReset: () => void }) {
-  const { label, message } = UNREADABLE_MESSAGES[props.reason];
+function Unreadable(props: { url: string; reason: UnreadableReason; message: string; onReset: () => void }) {
+  const { label } = UNREADABLE_MESSAGES[props.reason];
+  const message = props.message;
   return (
     <div className="unreadable">
       <div className="unreadable-icon">

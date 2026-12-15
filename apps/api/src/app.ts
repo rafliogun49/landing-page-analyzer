@@ -2,11 +2,11 @@ import { analyzeRequestSchema, normalizeUrl, UNREADABLE_MESSAGES, type AnalysisE
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { Bindings, Deps, Env } from "./deps";
+import { buildOutline, MIN_WORDS } from "./outline";
 import { looksBlocked } from "./render-page";
 import { realDeps } from "./real-deps";
 
 const STUB_STEPS = [
-  { name: "read", label: "Read content" },
   { name: "look", label: "Looked at the design" },
   { name: "analyze", label: "Analyzed against the Primary Action" },
   { name: "check", label: "Checked evidence" },
@@ -65,6 +65,23 @@ export function createApp(makeDeps: (env: Bindings) => Deps = realDeps) {
         await send({ event: "step", data: { name: "load", status: "done", detail: `Loaded in ${seconds} s` } });
         const { first, tiles } = rendered.page.screenshots;
         await send({ event: "screenshot", data: { first, tiles, page: rendered.page.page } });
+
+        await send({ event: "step", data: { name: "read", status: "active" } });
+        const outline = buildOutline(rendered.page);
+        const { sections, words, buttons } = outline.counts;
+        if (words < MIN_WORDS) {
+          const message = `This page has only ${words} ${words === 1 ? "word" : "words"} of visible text, which is too little to judge honestly. A page needs at least ${MIN_WORDS} words for us to give it a score.`;
+          await c.env.DB.prepare("UPDATE analyses SET status = 'unreadable', unreadable_reason = 'too_little_content' WHERE id = ?")
+            .bind(id)
+            .run();
+          await send({ event: "unreadable", data: { reason: "too_little_content", message } });
+          return;
+        }
+        const plural = (n: number, w: string) => `${n.toLocaleString("en-US")} ${w}${n === 1 ? "" : "s"}`;
+        await send({
+          event: "step",
+          data: { name: "read", status: "done", detail: `${plural(sections, "section")}, ${plural(words, "word")}, ${plural(buttons, "button")}` },
+        });
 
         for (const step of STUB_STEPS) {
           if (stream.aborted) break;

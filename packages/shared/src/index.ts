@@ -31,7 +31,7 @@ export const stepEventSchema = z.object({
 });
 export type StepEvent = z.infer<typeof stepEventSchema>;
 
-export const unreadableReasonSchema = z.enum(["load_failed", "not_html", "timeout", "blocked"]);
+export const unreadableReasonSchema = z.enum(["load_failed", "not_html", "timeout", "blocked", "too_little_content"]);
 export type UnreadableReason = z.infer<typeof unreadableReasonSchema>;
 
 /** Plain-language message shown to the owner for each Unreadable reason. */
@@ -47,6 +47,10 @@ export const UNREADABLE_MESSAGES: Record<UnreadableReason, { label: string; mess
   timeout: {
     label: "Took too long",
     message: "The page took longer than 30 seconds to load, so we stopped. It may be too slow or heavy to analyze.",
+  },
+  too_little_content: {
+    label: "Too little content",
+    message: "The page has too little text to judge honestly, so we're not giving it a score.",
   },
   blocked: {
     label: "Page blocked our visit",
