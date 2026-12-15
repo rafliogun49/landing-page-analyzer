@@ -38,7 +38,7 @@ export function createApp(makeDeps: (env: Bindings) => Deps = realDeps) {
         let rendered = await deps.renderer.render(url);
         if (rendered.kind === "rate_limited") {
           const wait = rendered.retryAfterMs ?? DEFAULT_RETRY_MS;
-          await send({ event: "step", data: { name: "load", status: "active", detail: "Our browser is busy, retrying…" } });
+          await send({ event: "step", data: { name: "load", status: "active", detail: "Our browser is busy, retryingâ€¦" } });
           await deps.sleep(wait);
           rendered = await deps.renderer.render(url);
           if (rendered.kind === "rate_limited") {

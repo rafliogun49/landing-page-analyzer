@@ -173,7 +173,7 @@ function Timeline(props: {
         <figure className="shot">
           <img src={`data:image/jpeg;base64,${props.shot.first}`} alt="First screen of your page" />
           <figcaption>
-            Your page, {props.shot.page.width} × {props.shot.page.height} px
+            Your page, {props.shot.page.width} Ã— {props.shot.page.height} px
           </figcaption>
         </figure>
       )}
@@ -184,7 +184,7 @@ function Timeline(props: {
 }
 
 const OTHER_REASONS =
-  "The page blocked our visit (bot protection or a login wall) · The link is broken or returns an error · It took longer than 30 seconds to load · It isn't a web page (a PDF or an image)";
+  "The page blocked our visit (bot protection or a login wall) Â· The link is broken or returns an error Â· It took longer than 30 seconds to load Â· It isn't a web page (a PDF or an image)";
 
 function Unreadable(props: { url: string; reason: UnreadableReason; onReset: () => void }) {
   const { label, message } = UNREADABLE_MESSAGES[props.reason];
