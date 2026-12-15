@@ -9,6 +9,9 @@ export interface ModelConfig {
 
 const TIMEOUT_MS = 45_000;
 
+/** Total time one step may spend across its whole chain; later models get what is left. */
+export const CHAIN_BUDGET_MS = { visual_read: 60_000, analysis: 90_000 } as const satisfies Record<string, number>;
+
 /** Each chain tries models from different vendors, in order. Add a step here to give it a chain. */
 export const CHAINS = {
   visual_read: [

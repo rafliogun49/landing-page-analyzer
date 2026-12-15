@@ -48,7 +48,7 @@ export async function callOpenRouter(
     response_format: { type: "json_object" },
     reasoning: cfg.reasoning,
     max_tokens: cfg.maxTokens,
-    temperature: 0.2,
+    temperature: 0,
     provider: { require_parameters: true },
   };
   try {

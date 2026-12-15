@@ -1,7 +1,7 @@
 import { modelAnalysisSchema, type AnalysisResult, type Issue, type VisualRead } from "@lpa/shared";
 import type { OpenRouterTransport } from "./deps";
 import { buildAnalysisMessages } from "./analysis-prompt";
-import { callModel } from "./router";
+import { callModel, type ModelTiming } from "./router";
 import type { PageOutline } from "./outline";
 import { computeScore } from "./scorer";
 
@@ -22,7 +22,7 @@ export async function runAnalysis(
   analysisId: string,
   outline: PageOutline,
   signal?: AbortSignal,
-  timeoutMs?: number,
+  timing?: ModelTiming,
   visualRead?: VisualRead | null,
   /** Quotes from a first attempt that were not found on the page; set on the single Evidence retry. */
   failedQuotes?: string[],
@@ -35,7 +35,7 @@ export async function runAnalysis(
     messages: buildAnalysisMessages(outline, visualRead, failedQuotes),
     schema: modelAnalysisSchema,
     signal,
-    timeoutMs,
+    ...timing,
   });
   if (!res.ok) return { kind: "failed", error: res.error };
 

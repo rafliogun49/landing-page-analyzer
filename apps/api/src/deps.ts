@@ -26,6 +26,8 @@ export interface Deps {
   sleep: (ms: number) => Promise<void>;
   /** Test-only override of every model timeout. */
   modelTimeoutMs?: number;
+  /** Test-only override of each step's total time budget. */
+  chainBudgetMs?: number;
 }
 
 export interface Bindings {

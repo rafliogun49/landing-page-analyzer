@@ -1,4 +1,4 @@
-import { analyzeRequestSchema, normalizeUrl, UNREADABLE_MESSAGES, type AnalysisEvent } from "@lpa/shared";
+import { analyzeRequestSchema, normalizeUrl, UNREADABLE_MESSAGES, type AnalysisEvent, type AnalysisStatus } from "@lpa/shared";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { Bindings, Deps, Env } from "./deps";
@@ -10,7 +10,16 @@ import { runVisualRead } from "./visual-read";
 import { realDeps } from "./real-deps";
 
 const DEFAULT_RETRY_MS = 20_000;
+const FAILED_MESSAGE = "The AI models couldn't finish analyzing this page. Please try again shortly.";
 const BUSY_MESSAGE = "We're busy analyzing other pages right now. Please try again in a minute.";
+
+/** Sets an analysis row's status; `unreadableReason` is stored only for Unreadable pages. */
+async function setStatus(db: D1Database, id: string, status: AnalysisStatus, extra: { unreadableReason?: string; score?: number; resultJson?: string } = {}) {
+  await db
+    .prepare("UPDATE analyses SET status = ?, unreadable_reason = ?, score = ?, result_json = ? WHERE id = ?")
+    .bind(status, extra.unreadableReason ?? null, extra.score ?? null, extra.resultJson ?? null, id)
+    .run();
+}
 
 /** Builds the Hono app. Deps are created per request from the Worker bindings, so tests can inject fakes. */
 export function createApp(makeDeps: (env: Bindings) => Deps = realDeps) {
@@ -39,7 +48,7 @@ export function createApp(makeDeps: (env: Bindings) => Deps = realDeps) {
           await deps.sleep(wait);
           rendered = await deps.renderer.render(url);
           if (rendered.kind === "rate_limited") {
-            await c.env.DB.prepare("UPDATE analyses SET status = 'error' WHERE id = ?").bind(id).run();
+            await setStatus(c.env.DB, id, "error");
             await send({ event: "error", data: { message: BUSY_MESSAGE } });
             return;
           }
@@ -51,9 +60,7 @@ export function createApp(makeDeps: (env: Bindings) => Deps = realDeps) {
               ? "blocked"
               : null;
         if (unreadable) {
-          await c.env.DB.prepare("UPDATE analyses SET status = 'unreadable', unreadable_reason = ? WHERE id = ?")
-            .bind(unreadable, id)
-            .run();
+          await setStatus(c.env.DB, id, "unreadable", { unreadableReason: unreadable });
           await send({ event: "unreadable", data: { reason: unreadable, message: UNREADABLE_MESSAGES[unreadable].message } });
           return;
         }
@@ -68,9 +75,7 @@ export function createApp(makeDeps: (env: Bindings) => Deps = realDeps) {
         const { sections, words, buttons } = outline.counts;
         if (words < MIN_WORDS) {
           const message = `This page has only ${words} ${words === 1 ? "word" : "words"} of visible text, which is too little to judge honestly. A page needs at least ${MIN_WORDS} words for us to give it a score.`;
-          await c.env.DB.prepare("UPDATE analyses SET status = 'unreadable', unreadable_reason = 'too_little_content' WHERE id = ?")
-            .bind(id)
-            .run();
+          await setStatus(c.env.DB, id, "unreadable", { unreadableReason: "too_little_content" });
           await send({ event: "unreadable", data: { reason: "too_little_content", message } });
           return;
         }
@@ -80,24 +85,24 @@ export function createApp(makeDeps: (env: Bindings) => Deps = realDeps) {
           data: { name: "read", status: "done", detail: `${plural(sections, "section")}, ${plural(words, "word")}, ${plural(buttons, "button")}` },
         });
 
+        const timing = { timeoutMs: deps.modelTimeoutMs, budgetMs: deps.chainBudgetMs };
         await send({ event: "step", data: { name: "look", status: "active" } });
-        const visualRead = await runVisualRead(deps.openrouter, c.env.DB, id, rendered.page, c.req.raw.signal, deps.modelTimeoutMs);
+        const shots = 1 + rendered.page.screenshots.tiles.length;
+        const visualRead = await runVisualRead(deps.openrouter, c.env.DB, id, rendered.page, c.req.raw.signal, timing);
         await send({
           event: "step",
-          data: { name: "look", status: "done", detail: visualRead ? "Looked at the design" : "Couldn't look at the design" },
+          data: { name: "look", status: "done", detail: visualRead ? `Looked at ${plural(shots, "screenshot")}` : "Couldn't look at the design" },
         });
 
         await send({ event: "step", data: { name: "analyze", status: "active" } });
-        const outcome = await runAnalysis(deps.openrouter, c.env.DB, id, outline, c.req.raw.signal, deps.modelTimeoutMs, visualRead);
+        const outcome = await runAnalysis(deps.openrouter, c.env.DB, id, outline, c.req.raw.signal, timing, visualRead);
         if (outcome.kind === "failed") {
-          await c.env.DB.prepare("UPDATE analyses SET status = 'error' WHERE id = ?").bind(id).run();
-          await send({ event: "error", data: { message: "We couldn't finish analyzing this page. Please try again in a minute." } });
+          await setStatus(c.env.DB, id, "error");
+          await send({ event: "error", data: { message: FAILED_MESSAGE } });
           return;
         }
         if (outcome.kind === "insufficient_content") {
-          await c.env.DB.prepare("UPDATE analyses SET status = 'unreadable', unreadable_reason = 'insufficient_content' WHERE id = ?")
-            .bind(id)
-            .run();
+          await setStatus(c.env.DB, id, "unreadable", { unreadableReason: "insufficient_content" });
           await send({ event: "unreadable", data: { reason: "insufficient_content", message: outcome.reason } });
           return;
         }
@@ -109,7 +114,7 @@ export function createApp(makeDeps: (env: Bindings) => Deps = realDeps) {
         let analysis = outcome.result;
         let check = checkEvidence(rendered.page, analysis.issues);
         if (check.checked.length < MIN_ISSUES) {
-          const retry = await runAnalysis(deps.openrouter, c.env.DB, id, outline, c.req.raw.signal, deps.modelTimeoutMs, visualRead, check.failedQuotes);
+          const retry = await runAnalysis(deps.openrouter, c.env.DB, id, outline, c.req.raw.signal, timing, visualRead, check.failedQuotes);
           if (retry.kind === "analysis") {
             const retryCheck = checkEvidence(rendered.page, retry.result.issues);
             if (retryCheck.checked.length >= check.checked.length) {
@@ -135,14 +140,11 @@ export function createApp(makeDeps: (env: Bindings) => Deps = realDeps) {
         if (note) await send({ event: "note", data: { message: note } });
 
         const result = { summary, score, issues, ...(note ? { note } : {}) };
-        const status = stream.aborted ? "error" : "done";
-        await c.env.DB.prepare("UPDATE analyses SET status = ?, score = ?, result_json = ? WHERE id = ?")
-          .bind(status, score.score, JSON.stringify(result), id)
-          .run();
+        await setStatus(c.env.DB, id, stream.aborted ? "error" : "done", { score: score.score, resultJson: JSON.stringify(result) });
         if (!stream.aborted) await send({ event: "done", data: {} });
       },
       async (_err, stream) => {
-        await c.env.DB.prepare("UPDATE analyses SET status = 'error' WHERE id = ?").bind(id).run();
+        await setStatus(c.env.DB, id, "error");
         await stream.writeSSE({ event: "error", data: JSON.stringify({ message: "Something went wrong." }) });
       },
     );

@@ -1,6 +1,6 @@
 import { visualReadSchema, type RenderedPage, type VisualRead } from "@lpa/shared";
 import type { OpenRouterTransport } from "./deps";
-import { callModel } from "./router";
+import { callModel, type ModelTiming } from "./router";
 import { buildVisualReadMessages } from "./visual-read-prompt";
 
 /** The Visual Read step: a vision-model Model Router call. Returns null when every model failed. */
@@ -10,7 +10,7 @@ export async function runVisualRead(
   analysisId: string,
   page: RenderedPage,
   signal?: AbortSignal,
-  timeoutMs?: number,
+  timing?: ModelTiming,
 ): Promise<VisualRead | null> {
   const res = await callModel({
     transport,
@@ -20,7 +20,7 @@ export async function runVisualRead(
     messages: buildVisualReadMessages(page),
     schema: visualReadSchema,
     signal,
-    timeoutMs,
+    ...timing,
   });
   return res.ok ? res.value : null;
 }

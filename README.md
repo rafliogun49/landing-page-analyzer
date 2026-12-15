@@ -130,14 +130,20 @@ Work in this order.
    - trust_proof: reviews, numbers, logos, guarantees, real people.
    - visual_hierarchy: does the layout lead the eye to the Primary Action? Draw on the Visual Read (first screen, hierarchy, contrast, clutter) when there is one; otherwise judge from the text structure only.
    - friction_objections: price, effort, risk, unanswered questions, distracting links or long forms.
+   Use these anchors so ratings are consistent. 3 is an ordinary, acceptable page; most pages land between 2 and 4. Give 5 or 1 only when the page clearly meets the description. 2 and 4 sit between the anchors.
+   - offer_clarity: 1 = cannot tell what is offered or to whom; 3 = the offer is understandable but vague or generic; 5 = offer, audience and benefit are clear within the first screen.
+   - primary_action: 1 = no clear action, or many competing ones; 3 = an action exists but is generic, repeated with different wording, or not easy to find; 5 = one specific, prominent action, repeated where it makes sense.
+   - trust_proof: 1 = no proof at all; 3 = some proof, such as a few logos or claims without numbers or names; 5 = specific proof near the action, such as named reviews, numbers, guarantees or case studies.
+   - visual_hierarchy: 1 = the eye has no clear path and the action is lost; 3 = readable, but the action competes with other elements or has weak contrast; 5 = the layout leads the eye straight to the action, with strong contrast and little clutter.
+   - friction_objections: 1 = big barriers, such as long forms, hidden price or unanswered risks; 3 = some friction or open questions remain; 5 = effort, price and risk are low and the likely questions are answered.
    Rate honestly. Do not add a total score; it is calculated elsewhere.
 
 5. Write 3 to 5 Issues, most damaging first. Each has:
    - severity: "high", "medium" or "low".
    - section: the name of the section the evidence comes from, such as Hero, Primary CTA, Pricing, Testimonials, Navigation or Footer.
-   - evidence: a quote copied word for word from the outline, in the page's own language. Never paraphrase, translate or invent it. Keep it short, one sentence or less. If the problem is something missing, quote the nearest text that shows the gap.
-   - visual: true only if the problem is about how the page looks rather than what it says, as the Visual Read describes it. A visual Issue still quotes the text of the element it is about, such as the button label or headline.
-   - title: one plain sentence naming the problem.
+   - evidence: a quote copied word for word from the outline, in the page's own language. Never paraphrase, translate or invent it. Keep it short, one sentence or less. If the Issue is something missing, quote the nearest text that shows the gap.
+   - visual: true only if the Issue is about how the page looks rather than what it says, as the Visual Read describes it. A visual Issue still quotes the text of the element it is about, such as the button label or headline.
+   - title: one plain sentence naming the Issue.
    - why: one or two sentences on how it costs the owner visitors.
    - fix: one concrete change, with example wording where it helps.
 

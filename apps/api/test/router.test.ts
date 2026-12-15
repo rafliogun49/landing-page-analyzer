@@ -4,12 +4,12 @@ import { renderedPageSchema } from "@lpa/shared";
 import { createApp } from "../src/app";
 import type { Deps } from "../src/deps";
 import healthy from "./fixtures/healthy-notion.json";
-import { analysisContent, completion, isVisualRequest, visualReadContent } from "./helpers";
+import { analysisContent, completion, isVisualRequest, REAL_QUOTES, visualReadContent } from "./helpers";
 
 type Reply = { ok: boolean; status: number; body: unknown } | "hang";
 
 /** Scripted transport: each request takes the next reply; "hang" waits until the router's timeout aborts it. */
-function useOpenRouter(replies: Reply[], timeoutMs?: number) {
+function useOpenRouter(replies: Reply[], timeoutMs?: number, chainBudgetMs?: number) {
   const queue = [...replies];
   const requests: any[] = [];
   const deps: Deps = {
@@ -25,6 +25,7 @@ function useOpenRouter(replies: Reply[], timeoutMs?: number) {
     },
     sleep: async () => {},
     modelTimeoutMs: timeoutMs,
+    chainBudgetMs,
   };
   return { app: createApp(() => deps), requests };
 }
@@ -132,5 +133,60 @@ describe("Model Router: analysis chain", () => {
     expect((await rows()).map((r: any) => r.status)).toEqual(["error", "timeout", "invalid"]);
     const a = await env.DB.prepare("SELECT status FROM analyses").first<any>();
     expect(a.status).toBe("error");
+  });
+});
+
+describe("Model Router: stability and leniency", () => {
+  it("asks for temperature 0 so the same page rates the same way", async () => {
+    const { app, requests } = useOpenRouter([good()]);
+    await run(app);
+    expect(requests[0].temperature).toBe(0);
+  });
+
+  it("unwraps a top-level array holding the one answer", async () => {
+    const { app } = useOpenRouter([completion([analysisContent([3, 3, 3, 3, 3])])]);
+    const events = await run(app);
+    expect(events.at(-1)!.event).toBe("done");
+    expect((await rows()).map((r: any) => r.status)).toEqual(["ok"]);
+  });
+
+  it("treats a missing Issue visual flag as false", async () => {
+    const content = analysisContent([3, 3, 3, 3, 3]);
+    for (const i of content.issues as any[]) delete i.visual;
+    const { app } = useOpenRouter([completion(content)]);
+    const events = await run(app);
+    expect(events.at(-1)!.event).toBe("done");
+    expect(events.filter((e) => e.event === "issue").map((e) => e.data.visual)).toEqual([false, false, false]);
+  });
+
+  it("keeps the 5 most severe Issues when the model returns more", async () => {
+    const severities = ["low", "low", "medium", "high", "low", "high", "medium"];
+    const quotes = severities.map((_, i) => REAL_QUOTES[i % 5]);
+    const { app } = useOpenRouter([completion(analysisContent([3, 3, 3, 3, 3], severities, quotes))]);
+    const events = await run(app);
+    expect(events.at(-1)!.event).toBe("done");
+    expect(events.filter((e) => e.event === "issue").map((e) => e.data.severity)).toEqual(["high", "high", "medium", "medium", "low"]);
+  });
+
+  it("tells the owner plainly that the AI models could not finish when every model fails", async () => {
+    const { app } = useOpenRouter([{ ok: false, status: 500, body: null }, { ok: false, status: 500, body: null }, { ok: false, status: 500, body: null }]);
+    const events = await run(app);
+    const last = events.at(-1)!;
+    expect(last.event).toBe("error");
+    expect(last.data.message).toMatch(/AI models/);
+    expect(last.data.message).toMatch(/try again shortly/i);
+  });
+
+  it("stops the chain when the total time budget is spent and logs the skipped attempt", async () => {
+    const { app, requests } = useOpenRouter(["hang", "hang", good()], 100, 150);
+    const started = Date.now();
+    const events = await run(app);
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect(events.at(-1)!.event).toBe("error");
+    expect(requests).toHaveLength(2);
+    const r = await rows();
+    expect(r.map((x: any) => x.status)).toEqual(["timeout", "timeout", "error"]);
+    expect(r[2]).toMatchObject({ model: MODELS[2], attempt: 3 });
+    expect(r[2].error).toMatch(/time budget/i);
   });
 });

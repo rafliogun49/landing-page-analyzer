@@ -94,6 +94,8 @@ export type CriterionKey = (typeof CRITERIA)[number]["key"];
 export const severitySchema = z.enum(["high", "medium", "low"]);
 export type Severity = z.infer<typeof severitySchema>;
 
+const SEVERITY_RANK = { high: 0, medium: 1, low: 2 } as const;
+
 export const pageSummarySchema = z.object({
   offer: z.string().min(1),
   audience: z.string().min(1),
@@ -110,7 +112,8 @@ export const issueSchema = z.object({
   section: z.string().min(1),
   /** Quote copied word for word from the page. */
   evidence: z.string().min(1),
-  visual: z.boolean(),
+  /** Models sometimes leave this out; a missing flag means the Issue is about the words. */
+  visual: z.boolean().default(false),
   title: z.string().min(1),
   why: z.string().min(1),
   fix: z.string().min(1),
@@ -134,7 +137,11 @@ export const modelAnalysisSchema = z.discriminatedUnion("verdict", [
       visual_hierarchy: criterionRatingSchema,
       friction_objections: criterionRatingSchema,
     }),
-    issues: z.array(issueSchema).min(3).max(5),
+    // More than 5 Issues is not a failure: keep the 5 most severe.
+    issues: z
+      .array(issueSchema)
+      .min(3)
+      .transform((all) => [...all].sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]).slice(0, 5)),
   }),
 ]);
 export type ModelAnalysis = z.infer<typeof modelAnalysisSchema>;

@@ -73,7 +73,13 @@ describe("Visual Read", () => {
     const events = await run(app);
     const look = events.filter((e) => e.event === "step" && e.data.name === "look");
     expect(look.map((e) => e.data.status)).toEqual(["active", "done"]);
-    expect(look[1].data.detail).toBe("Looked at the design");
+    expect(look[1].data.detail).toBe("Looked at 2 screenshots");
+  });
+
+  it("asks for temperature 0", async () => {
+    const { app, requests } = setup([completion(visualReadContent())]);
+    await run(app);
+    expect(requests.find(isVisualRequest)!.temperature).toBe(0);
   });
 
   it("puts the Visual Read into the Analysis input", async () => {
