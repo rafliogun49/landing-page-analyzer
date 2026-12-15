@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import readme from "../../../README.md?raw";
+import raw from "../../../README.md?raw";
 import { ANALYSIS_SYSTEM_PROMPT } from "../src/analysis-prompt";
 import { VISUAL_READ_SYSTEM_PROMPT } from "../src/visual-read-prompt";
+
+const readme = raw.replace(/\r\n/g, "\n");
 
 describe("README", () => {
   it("quotes both system prompts word for word", () => {
