@@ -28,7 +28,7 @@ Models are called through OpenRouter. Each step has a chain of models from diffe
 | Visual Read | `qwen/qwen3.7-plus` then `z-ai/glm-5.4` then `moonshotai/kimi-k2.6` |
 | Analysis | `deepseek/deepseek-v4-pro` then `qwen/qwen4-max` then `z-ai/glm-5.4` |
 
-If the whole Visual Read chain fails, the Analysis still runs from text alone and the page says it could not look at the design. If the whole Analysis chain fails, the run stops with an error. Why these models and this router: [ADR 0002](docs/adr/0002-chinese-models-via-openrouter-with-own-router.md).
+If the whole Visual Read chain fails, the Analysis still runs from text alone and the page says it could not look at the design. If the whole Analysis chain fails, the run stops with a plain message ("The AI models couldn't finish analyzing this page. Please try again shortly."). Each chain also has a total time budget (Visual Read 60 s, Analysis 90 s); later models get only the time that is left, and a model skipped for lack of time is logged as an error row. Why these models and this router: [ADR 0002](docs/adr/0002-chinese-models-via-openrouter-with-own-router.md).
 
 ### Evidence check
 
@@ -78,7 +78,9 @@ A rating of 1 earns 0 of the criterion's weight, 3 earns half, 5 earns all of it
 
 Worked example: ratings 5, 5, 4, 5, 4 give 25 + 25 + 15 + 15 + 11.25 = 91.25, rounded to **91 (Strong)**.
 
-Language models are not perfectly repeatable. The same page can move a few points between runs (the KPI Media landing-pages page below scored 91 on one run and 71 on another). The scoring formula is exact; the ratings it is fed are a model's judgment.
+Language models are not perfectly repeatable. The same page can move a few points between runs (before the fixes below, the KPI Media landing-pages page scored 91 on one run and 71 on another). The scoring formula is exact; the ratings it is fed are a model's judgment.
+
+To narrow that, both models are called at temperature 0 and the Analysis prompt carries short rating anchors (what a 1, 3 and 5 mean for each Criterion). Result on the live app: the same landing-pages page scored **85 and 81** on two runs 40 s apart, and **85** on a third. The ratings differed by one point in a single Criterion (friction, 4 versus 3) between the first two runs. That is a spread of 4 points instead of 20, not zero: temperature 0 does not make hosted models perfectly repeatable, and the Issues the model chooses to list still vary from run to run.
 
 ## The prompts, in full
 
@@ -175,31 +177,31 @@ Answer again. Every evidence quote must be copied exactly from the outline. Do n
 
 ## Test pages
 
-Three real pages, run on the live app. Full-page screenshots of the Results screen are in [docs/screenshots](docs/screenshots). Models vary a little between runs; these are the runs shown.
+Three real pages, run on the live app, plus one Unreadable example. Full-page screenshots of the Results screen are in [docs/screenshots](docs/screenshots). Models vary a little between runs; these are the runs shown.
 
-### 1. KPI Media: AI landing pages, Score 71 (Solid)
+### 1. KPI Media: AI landing pages, Score 85 (Strong)
 
 https://www.kpimedia.co/services/ai-websites/landing-pages
 
 ![Results for kpimedia.co landing pages](docs/screenshots/kpimedia-landing-pages.png)
 
-A page with a clear offer and an obvious button. The model still found friction: two competing primary buttons ("Book a strategy call" and "Order a landing page"), a pricing tool that asks for contact details before showing value, and a generic page title. (An earlier run of the same page scored 91, Strong.)
+A page with a clear offer and an obvious button. The model still found friction: two different primary buttons compete above the fold ("Book a strategy call" and "Order a landing page"), and there is no anchor link from the top to the pricing section. Only 2 of its Issues could be verified against the page, so the app shows that and says so in a note. (Other runs of the same page: 85 and 81, see above.)
 
-### 2. KPI Media: Pricing, Score 85 (Strong)
+### 2. KPI Media: Pricing, Score 81 (Solid)
 
 https://kpimedia.co/pricing
 
 ![Results for kpimedia.co pricing](docs/screenshots/kpimedia-pricing.png)
 
-A strong page. Top Issues were small: the hero button opens a calculator rather than the strategy call, the guarantee's eligibility is only stated lower down, and a stray sentence sits in the FAQ.
+A strong page that just misses the top band. Top Issues were small: two competing buttons on the first screen, the guarantee's eligibility criteria sit behind a link, the case study has no concrete result, and add-on pricing appears inside the calculator without context.
 
-### 3. Offeo (a KPI Media client case study), Score 44 (Losing visitors)
+### 3. offeo.com, the page with clear problems, Score 48 (Losing visitors)
 
 https://www.offeo.com/
 
 ![Results for offeo.com](docs/screenshots/offeo.png)
 
-The weak page. The address now serves a directory of AI tools, and the analyzer says why it loses visitors: a promotional banner distracts from the core purpose, every "Visit" button sends visitors off the site, the huge number of tools is overwhelming, and recommendations carry no social proof.
+The page with clear problems (this is the one to look at to see what a low Score looks like). The address now serves a directory of AI tools, and the analyzer says why it loses visitors: a giveaway banner competes with the directory's main purpose, two competing buttons sit in the top right, the numbers next to each tool are unexplained, and only one tool carries a "Verified" badge with no explanation. Its last Issue quotes the search box placeholder, which is found on the page but has no pin (see Limits).
 
 ### Also tried: an Unreadable page
 
@@ -229,14 +231,14 @@ CREATE TABLE llm_calls (
 );
 ```
 
-Rows from the live database for one normal run (kpimedia.co landing pages, Score 91), columns trimmed:
+Rows from the live database for one normal run (kpimedia.co landing pages, Score 85), columns trimmed:
 
 | step | model | attempt | status | latency | tokens in/out | cost |
 |---|---|---|---|---|---|---|
-| visual_read | qwen/qwen3.7-plus | 1 | ok | 15.3 s | 4104 / 331 | $0.0017 |
-| analysis | deepseek/deepseek-v4-pro | 1 | ok | 7.5 s | 3486 / 899 | $0.0045 |
+| visual_read | qwen/qwen3.7-plus | 1 | ok | 7.6 s | 4104 / 372 | $0.0022 |
+| analysis | deepseek/deepseek-v4-pro | 1 | ok | 16.0 s | 3845 / 899 | $0.0050 |
 
-A run where the fallback chain was needed (club21global.com, a KPI Media client). The first Analysis model gave no answer for 45 s, the second returned a JSON array instead of an object, the third forgot a required field. All three were logged; the app then showed an honest "couldn't finish" message instead of a made-up Score:
+An earlier run where the fallback chain was needed (club21global.com, a KPI Media client, before the parsing fixes). The first Analysis model gave no answer for 45 s, the second returned a JSON array instead of an object, the third forgot a required field. All three were logged; the app then showed an honest "couldn't finish" message instead of a made-up Score. After the fixes (a one-element array is unwrapped, a missing `visual` flag counts as false), the same page completes on the first Analysis model and scores 35 (Losing visitors):
 
 | step | model | attempt | status | latency | error |
 |---|---|---|---|---|---|
@@ -246,6 +248,8 @@ A run where the fallback chain was needed (club21global.com, a KPI Media client)
 | analysis | z-ai/glm-5.4 | 3 | invalid | 3.4 s | issues.2.visual: Invalid input: expected boolean, received undefined (and issues.4.visual) |
 
 ### Sample `input` and `output`
+
+From an earlier run of the kpimedia.co landing-pages page (it scored 91; the prompts have since gained the rating anchors above).
 
 `visual_read` row, `input` (trimmed: the system prompt above, then the images as logged placeholders):
 
@@ -361,5 +365,5 @@ The app runs on the Cloudflare Workers **Free plan** on purpose ([ADR 0003](docs
 
 - Browser Rendering allows 10 browser-minutes a day, and one new browser every 20 seconds. Two Analyses started close together can hit the limit; the app shows "busy, retrying" and retries once. After that it asks the visitor to try again in a minute.
 - Free-plan Workers have a small CPU budget, so the Worker keeps JSON and image handling lean (screenshots are passed on as base64 without re-encoding).
-- Pages behind a login, a captcha or aggressive bot protection come back Unreadable. Pins are only placed within the captured screenshots (about the first 8,000 px of the page).
+- Pages behind a login, a captcha or aggressive bot protection come back Unreadable. Pins are only placed within the captured screenshots (about the first 8,100 px of the page: the first screen plus up to four scroll tiles). Evidence found only in a button, link, form label or image alt text is kept as a verified Issue but has no pin, because there is no text block position to point at.
 - Scores come from language models, so the same page can differ by several points between runs.
