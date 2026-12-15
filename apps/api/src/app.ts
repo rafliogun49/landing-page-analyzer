@@ -1,16 +1,19 @@
-import { analyzeRequestSchema, normalizeUrl, type AnalysisEvent } from "@lpa/shared";
+import { analyzeRequestSchema, normalizeUrl, UNREADABLE_MESSAGES, type AnalysisEvent } from "@lpa/shared";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { Bindings, Deps, Env } from "./deps";
+import { looksBlocked } from "./render-page";
 import { realDeps } from "./real-deps";
 
 const STUB_STEPS = [
-  { name: "load", label: "Loaded page" },
   { name: "read", label: "Read content" },
   { name: "look", label: "Looked at the design" },
   { name: "analyze", label: "Analyzed against the Primary Action" },
   { name: "check", label: "Checked evidence" },
 ] as const;
+
+const DEFAULT_RETRY_MS = 20_000;
+const BUSY_MESSAGE = "We're busy analyzing other pages right now. Please try again in a minute.";
 
 /** Builds the Hono app. Deps are created per request from the Worker bindings, so tests can inject fakes. */
 export function createApp(makeDeps: (env: Bindings) => Deps = realDeps) {
@@ -21,8 +24,7 @@ export function createApp(makeDeps: (env: Bindings) => Deps = realDeps) {
     const url = parsed.success ? normalizeUrl(parsed.data.url) : null;
     if (!url) return c.json({ error: "Enter a full page address, like https://yourbusiness.com/offer" }, 400);
 
-    // Dependencies are not used by the stubbed pipeline yet; built here so the seam exists.
-    makeDeps(c.env);
+    const deps = makeDeps(c.env);
 
     const id = crypto.randomUUID();
     await c.env.DB.prepare("INSERT INTO analyses (id, url, status) VALUES (?, ?, 'running')").bind(id, url).run();
@@ -31,6 +33,39 @@ export function createApp(makeDeps: (env: Bindings) => Deps = realDeps) {
       c,
       async (stream) => {
         const send = (e: AnalysisEvent) => stream.writeSSE({ event: e.event, data: JSON.stringify(e.data) });
+        await send({ event: "step", data: { name: "load", status: "active" } });
+        const started = Date.now();
+        let rendered = await deps.renderer.render(url);
+        if (rendered.kind === "rate_limited") {
+          const wait = rendered.retryAfterMs ?? DEFAULT_RETRY_MS;
+          await send({ event: "step", data: { name: "load", status: "active", detail: "Our browser is busy, retrying…" } });
+          await deps.sleep(wait);
+          rendered = await deps.renderer.render(url);
+          if (rendered.kind === "rate_limited") {
+            await c.env.DB.prepare("UPDATE analyses SET status = 'error' WHERE id = ?").bind(id).run();
+            await send({ event: "error", data: { message: BUSY_MESSAGE } });
+            return;
+          }
+        }
+        const unreadable =
+          rendered.kind === "unreadable"
+            ? rendered.reason
+            : rendered.kind === "rendered" && looksBlocked(rendered.page)
+              ? "blocked"
+              : null;
+        if (unreadable) {
+          await c.env.DB.prepare("UPDATE analyses SET status = 'unreadable', unreadable_reason = ? WHERE id = ?")
+            .bind(unreadable, id)
+            .run();
+          await send({ event: "unreadable", data: { reason: unreadable, message: UNREADABLE_MESSAGES[unreadable].message } });
+          return;
+        }
+        if (rendered.kind !== "rendered") return;
+        const seconds = ((Date.now() - started) / 1000).toFixed(1);
+        await send({ event: "step", data: { name: "load", status: "done", detail: `Loaded in ${seconds} s` } });
+        const { first, tiles } = rendered.page.screenshots;
+        await send({ event: "screenshot", data: { first, tiles, page: rendered.page.page } });
+
         for (const step of STUB_STEPS) {
           if (stream.aborted) break;
           await send({ event: "step", data: { name: step.name, status: "active" } });

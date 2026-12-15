@@ -1,9 +1,11 @@
 import type { Bindings, Deps } from "./deps";
+import { cloudflareRenderer } from "./real-renderer";
 
-/** Production dependencies. Still stubs: the real renderer and OpenRouter transport arrive in later tickets. */
+/** Production dependencies. The OpenRouter transport is still a thin stub; the Model Router arrives in a later ticket. */
 export function realDeps(env: Bindings): Deps {
   return {
-    renderer: { render: async () => ({ kind: "unreadable", reason: "not_implemented" }) },
+    renderer: cloudflareRenderer(env.BROWSER),
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     openrouter: async (body, signal) => {
       const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",

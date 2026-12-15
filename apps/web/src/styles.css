@@ -49,3 +49,21 @@ h1 { margin: 0; font-family: "Funnel Display", sans-serif; font-weight: 700; fon
 .tl-detail { color: var(--muted); font-size: 14px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .tl-item.active .tl-dot { animation: none; } }
+.shot { margin: 0; width: 100%; display: flex; flex-direction: column; gap: 8px; }
+.shot img { width: 100%; height: auto; border: 1px solid var(--border); border-radius: 16px; display: block; }
+.shot figcaption { font-size: 14px; color: var(--muted); }
+.unreadable { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
+.unreadable-icon { width: 64px; height: 64px; border-radius: 18px; background: #fde4e1; display: grid; place-items: center; }
+.unreadable-head { display: flex; flex-direction: column; gap: 10px; }
+.unreadable-head h1 { font-size: clamp(30px, 5vw, 48px); line-height: 1.08; }
+.unreadable-head .lede { font-size: 19px; }
+.unreadable-card { background: #fff; border: 1px solid var(--border); border-radius: 24px; padding: 26px 28px; display: flex; flex-direction: column; gap: 14px; }
+.unreadable-reason { display: flex; gap: 12px; align-items: flex-start; }
+.unreadable-reason p { margin: 0; font-size: 17px; line-height: 1.5; }
+.reason-pill { padding: 4px 10px; border-radius: 999px; background: #fde4e1; color: #b4322a; font-weight: 700; font-size: 13px; white-space: nowrap; }
+.unreadable-rule { height: 1px; background: var(--border); }
+.unreadable-others { display: flex; flex-direction: column; gap: 8px; font-size: 16px; line-height: 1.5; }
+.unreadable-others span { color: var(--muted); }
+.unreadable-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.unreadable-actions .btn-blue, .btn-outline { height: 52px; min-height: 0; padding: 0 24px; font-size: 17px; }
+.btn-outline { display: inline-flex; align-items: center; border-radius: 12px; border: 1px solid #dcdfea; background: #fff; color: var(--navy); text-decoration: none; font-weight: 600; }

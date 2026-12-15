@@ -1,9 +1,14 @@
-import { stepEventSchema, type StepEvent } from "@lpa/shared";
+import { screenshotEventSchema, stepEventSchema, unreadableReasonSchema, type ScreenshotEvent, type StepEvent, type UnreadableReason } from "@lpa/shared";
+import { z } from "zod";
 
 export type StreamMessage =
   | { event: "step"; data: StepEvent }
+  | { event: "screenshot"; data: ScreenshotEvent }
+  | { event: "unreadable"; data: { reason: UnreadableReason; message: string } }
   | { event: "done"; data: Record<string, never> }
   | { event: "error"; data: { message: string } };
+
+const unreadableSchema = z.object({ reason: unreadableReasonSchema, message: z.string() });
 
 /** POSTs the URL and yields parsed Server-Sent Events (EventSource is GET-only). */
 export async function* streamAnalyze(url: string, signal?: AbortSignal): AsyncGenerator<StreamMessage> {
@@ -36,6 +41,8 @@ export async function* streamAnalyze(url: string, signal?: AbortSignal): AsyncGe
       if (!data.length) continue;
       const json = JSON.parse(data.join("\n"));
       if (event === "step") yield { event, data: stepEventSchema.parse(json) };
+      else if (event === "screenshot") yield { event, data: screenshotEventSchema.parse(json) };
+      else if (event === "unreadable") yield { event, data: unreadableSchema.parse(json) };
       else if (event === "done" || event === "error") yield { event, data: json };
     }
   }

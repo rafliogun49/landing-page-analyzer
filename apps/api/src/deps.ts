@@ -1,5 +1,13 @@
-/** The two replaceable dependencies behind the testing seam. Later tickets flesh these out. */
-export type RenderResult = { kind: "unreadable"; reason: string } | { kind: "rendered"; title: string };
+import type { RenderedPage, UnreadableReason } from "@lpa/shared";
+
+/**
+ * What the Page Renderer found. `rate_limited` means Browser Rendering answered 429
+ * (Workers Free limits, ADR 0003); the caller decides whether to retry.
+ */
+export type RenderResult =
+  | { kind: "rendered"; page: RenderedPage }
+  | { kind: "unreadable"; reason: UnreadableReason }
+  | { kind: "rate_limited"; retryAfterMs?: number };
 
 export interface PageRenderer {
   render(url: string, signal?: AbortSignal): Promise<RenderResult>;
@@ -14,11 +22,14 @@ export type OpenRouterTransport = (
 export interface Deps {
   renderer: PageRenderer;
   openrouter: OpenRouterTransport;
+  /** Waits between a 429 and its retry; replaced by a no-op in tests. */
+  sleep: (ms: number) => Promise<void>;
 }
 
 export interface Bindings {
   DB: D1Database;
   OPENROUTER_API_KEY: string;
+  BROWSER: Fetcher;
 }
 
 export type Env = { Bindings: Bindings };

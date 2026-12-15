@@ -1,4 +1,4 @@
-import { normalizeUrl, type StepEvent, type StepName } from "@lpa/shared";
+import { normalizeUrl, UNREADABLE_MESSAGES, type ScreenshotEvent, type StepEvent, type StepName, type UnreadableReason } from "@lpa/shared";
 import { useRef, useState, type FormEvent } from "react";
 import { Logo } from "./Logo";
 import { streamAnalyze } from "./stream";
@@ -22,6 +22,8 @@ export function App() {
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [steps, setSteps] = useState<Partial<Record<StepName, StepState>>>({});
   const [streamError, setStreamError] = useState<string | null>(null);
+  const [shot, setShot] = useState<ScreenshotEvent | null>(null);
+  const [unreadable, setUnreadable] = useState<UnreadableReason | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   async function onSubmit(e: FormEvent) {
@@ -34,6 +36,8 @@ export function App() {
     setFieldError(null);
     setStreamError(null);
     setSteps({});
+    setShot(null);
+    setUnreadable(null);
     setUrl(normalized);
     setPhase("analyzing");
     abortRef.current?.abort();
@@ -45,6 +49,11 @@ export function App() {
         if (msg.event === "step") {
           const s: StepEvent = msg.data;
           setSteps((prev) => ({ ...prev, [s.name]: { status: s.status, detail: s.detail ?? prev[s.name]?.detail } }));
+        } else if (msg.event === "screenshot") {
+          setShot(msg.data);
+        } else if (msg.event === "unreadable") {
+          setUnreadable(msg.data.reason);
+          finished = true;
         } else if (msg.event === "done") {
           finished = true;
         } else {
@@ -64,6 +73,8 @@ export function App() {
     setPhase("home");
     setUrl("");
     setSteps({});
+    setShot(null);
+    setUnreadable(null);
     setStreamError(null);
   }
 
@@ -83,8 +94,10 @@ export function App() {
       <main className="main">
         {phase === "home" ? (
           <Home url={url} setUrl={setUrl} error={fieldError} onSubmit={onSubmit} />
+        ) : unreadable ? (
+          <Unreadable url={url} reason={unreadable} onReset={reset} />
         ) : (
-          <Timeline url={url} steps={steps} error={streamError} done={phase === "finished"} onReset={reset} />
+          <Timeline url={url} steps={steps} shot={shot} error={streamError} done={phase === "finished"} onReset={reset} />
         )}
       </main>
     </div>
@@ -135,6 +148,7 @@ function Home(props: { url: string; setUrl: (v: string) => void; error: string |
 function Timeline(props: {
   url: string;
   steps: Partial<Record<StepName, StepState>>;
+  shot: ScreenshotEvent | null;
   error: string | null;
   done: boolean;
   onReset: () => void;
@@ -155,8 +169,50 @@ function Timeline(props: {
           );
         })}
       </ol>
+      {props.shot && (
+        <figure className="shot">
+          <img src={`data:image/jpeg;base64,${props.shot.first}`} alt="First screen of your page" />
+          <figcaption>
+            Your page, {props.shot.page.width} × {props.shot.page.height} px
+          </figcaption>
+        </figure>
+      )}
       {props.error && <p className="field-error" role="alert">{props.error}</p>}
       {props.done && <button type="button" className="btn-blue" onClick={props.onReset}>Analyze another page</button>}
+    </div>
+  );
+}
+
+const OTHER_REASONS =
+  "The page blocked our visit (bot protection or a login wall) · The link is broken or returns an error · It took longer than 30 seconds to load · It isn't a web page (a PDF or an image)";
+
+function Unreadable(props: { url: string; reason: UnreadableReason; onReset: () => void }) {
+  const { label, message } = UNREADABLE_MESSAGES[props.reason];
+  return (
+    <div className="unreadable">
+      <div className="unreadable-icon">
+        <svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#b4322a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /><path d="M8 11h6" /></svg>
+      </div>
+      <div className="unreadable-head">
+        <span className="analyzing-url">{props.url}</span>
+        <h1>We couldn't read enough of this page to judge it.</h1>
+        <p className="lede">Rather than guess, we're not giving it a score. Here's what we found:</p>
+      </div>
+      <section className="unreadable-card">
+        <div className="unreadable-reason">
+          <span className="reason-pill">{label}</span>
+          <p>{message}</p>
+        </div>
+        <div className="unreadable-rule" />
+        <div className="unreadable-others">
+          <b>Other reasons you might see here</b>
+          <span>{OTHER_REASONS}</span>
+        </div>
+      </section>
+      <div className="unreadable-actions">
+        <button type="button" className="btn-blue" onClick={props.onReset}>Try another URL</button>
+        <a className="btn-outline" href={BOOK_CALL_URL}>Talk to KPI Media about this page</a>
+      </div>
     </div>
   );
 }
