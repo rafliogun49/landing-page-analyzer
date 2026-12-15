@@ -1,10 +1,10 @@
 import { normalizeUrl, type PinnedIssue, type PageSummary, type ScoreEvent, UNREADABLE_MESSAGES, type ScreenshotEvent, type StepEvent, type StepName, type UnreadableReason } from "@lpa/shared";
 import { useRef, useState, type FormEvent } from "react";
+import { BOOK_CALL_URL } from "./config";
 import { Logo } from "./Logo";
 import { Results } from "./Results";
 import { streamAnalyze } from "./stream";
 
-const BOOK_CALL_URL = "https://kpimedia.co";
 
 const STEP_LABELS: Record<StepName, string> = {
   load: "Loading page",
@@ -121,7 +121,7 @@ export function App() {
         ) : score && summary && phase === "finished" ? (
           <Results url={url} summary={summary} score={score} issues={issues} shot={shot} note={note} onReset={reset} />
         ) : (
-          <Timeline url={url} steps={steps} shot={shot} error={streamError} done={phase === "finished"} onReset={reset} />
+          <Timeline url={url} steps={steps} shot={shot} summary={summary} error={streamError} done={phase === "finished"} onReset={reset} />
         )}
       </main>
     </div>
@@ -169,38 +169,89 @@ function Home(props: { url: string; setUrl: (v: string) => void; error: string |
   );
 }
 
+const PENDING_HINT: Record<StepName, string> = {
+  load: "Opening your page in a real browser",
+  read: "Headlines, buttons and copy",
+  look: "First screen plus scroll tiles",
+  analyze: "Rating 5 criteria against your main goal",
+  check: "Every quote matched to your page",
+};
+
 function Timeline(props: {
   url: string;
   steps: Partial<Record<StepName, StepState>>;
   shot: ScreenshotEvent | null;
+  summary: PageSummary | null;
   error: string | null;
   done: boolean;
   onReset: () => void;
 }) {
+  const host = props.url.replace(/^https?:\/\//, "").replace(/\/$/, "");
   return (
     <div className="analyzing">
-      <h1 className="analyzing-title">{props.done && !props.error ? "Analysis complete" : "Analyzing your page"}</h1>
-      <p className="analyzing-url">{props.url}</p>
-      <ol className="timeline" aria-live="polite">
-        {(Object.keys(STEP_LABELS) as StepName[]).map((name) => {
-          const s = props.steps[name];
-          return (
-            <li key={name} className={`tl-item ${s?.status ?? "pending"}`}>
-              <span className="tl-dot" aria-hidden="true">{s?.status === "done" ? "✓" : ""}</span>
-              <span className="tl-label">{STEP_LABELS[name]}</span>
-              {s?.detail && <span className="tl-detail">{s.detail}</span>}
-            </li>
-          );
-        })}
-      </ol>
-      {props.shot && (
-        <figure className="shot">
-          <img src={`data:image/jpeg;base64,${props.shot.first}`} alt="First screen of your page" />
-          <figcaption>
-            Your page, {props.shot.page.width} × {props.shot.page.height} px
-          </figcaption>
-        </figure>
-      )}
+      <div className="analyzing-head">
+        <div>
+          <span className="analyzing-kicker">{props.error ? "Stopped" : "Analyzing"}</span>
+          <h1 className="analyzing-title">{host}</h1>
+        </div>
+        <span className="analyzing-hint">About 30 seconds · keep this tab open</span>
+      </div>
+      <div className="analyzing-body">
+        <ol className="timeline" aria-label="Progress" aria-live="polite">
+          {(Object.keys(STEP_LABELS) as StepName[]).map((name) => {
+            const s = props.steps[name];
+            const status = s?.status ?? "pending";
+            return (
+              <li key={name} className={`tl-item ${status}`}>
+                <span className="tl-dot" aria-hidden="true">
+                  {status === "done" && (
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0f7a4e" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12l5 5L20 7" /></svg>
+                  )}
+                </span>
+                <div>
+                  <div className="tl-label">{STEP_LABELS[name]}</div>
+                  <div className="tl-detail">{s?.detail ?? PENDING_HINT[name]}</div>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+        <div className="analyzing-right">
+          {props.summary ? (
+            <section className="panel" aria-label="Page summary">
+              <div className="panel-tags">
+                <span className="eyebrow dark">Page summary</span>
+                <span className="goal-pill soft">Main goal: {props.summary.primaryAction}</span>
+              </div>
+              <p className="panel-text">{props.summary.offer}</p>
+            </section>
+          ) : (
+            <section className="panel" aria-hidden="true">
+              <div className="sk" style={{ height: 14, width: "40%" }} />
+              <div className="sk" style={{ height: 14, width: "92%" }} />
+              <div className="sk" style={{ height: 14, width: "70%" }} />
+            </section>
+          )}
+          <section className="panel panel-row" aria-hidden="true">
+            <div className="sk sk-ring" />
+            <div className="sk-lines">
+              {[70, 90, 55, 80, 65].map((w, i) => <div key={i} className="sk" style={{ height: 14, width: `${w}%` }} />)}
+            </div>
+          </section>
+          {props.shot ? (
+            <section className="panel" aria-label="Page screenshot">
+              <div className="panel-cap"><span>Your page as visitors see it</span><span>{props.shot.page.width} px wide</span></div>
+              <div className="shot-window">
+                <img src={`data:image/jpeg;base64,${props.shot.first}`} alt="First screen of your page" />
+              </div>
+            </section>
+          ) : (
+            <section className="panel" aria-hidden="true">
+              <div className="sk" style={{ height: 320 }} />
+            </section>
+          )}
+        </div>
+      </div>
       {props.error && <p className="field-error" role="alert">{props.error}</p>}
       {props.done && <button type="button" className="btn-blue" onClick={props.onReset}>Analyze another page</button>}
     </div>

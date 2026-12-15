@@ -207,3 +207,14 @@ export interface AnalysisRow {
   score: number | null;
   created_at: string;
 }
+
+/** What a weak page is costing the owner, worded from the Primary Action ("Book ..." -> "bookings"). */
+export function costOutcome(primaryAction: string): string {
+  const a = primaryAction.toLowerCase();
+  if (/\b(book|schedule|reserve|appointment)/.test(a)) return "bookings";
+  if (/\b(buy|purchase|order|shop|checkout|add to cart)/.test(a)) return "sales";
+  if (/\b(sign ?up|sign-up|register|subscribe|join|trial)/.test(a)) return "sign-ups";
+  if (/\b(download|get the)/.test(a)) return "downloads";
+  if (/\b(call|contact|enquir|inquir|quote|demo|message|whatsapp|request)/.test(a)) return "enquiries";
+  return "visitors";
+}
