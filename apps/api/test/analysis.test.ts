@@ -4,7 +4,7 @@ import { renderedPageSchema } from "@lpa/shared";
 import { createApp } from "../src/app";
 import type { Deps } from "../src/deps";
 import healthy from "./fixtures/healthy-notion.json";
-import { analysisContent, completion, type Ratings } from "./helpers";
+import { analysisContent, completion, type Ratings, isVisualRequest, visualReadContent } from "./helpers";
 
 function parseSSE(text: string) {
   return text
@@ -28,6 +28,7 @@ function useOpenRouter(...replies: Reply[]) {
   const deps: Deps = {
     renderer: { render: async () => ({ kind: "rendered", page: renderedPageSchema.parse(healthy) }) },
     openrouter: async (body) => {
+      if (isVisualRequest(body)) return completion(visualReadContent());
       requests.push(body);
       return queue.shift() ?? { ok: false, status: 500, body: null };
     },
@@ -47,7 +48,7 @@ async function run(app: ReturnType<typeof createApp>) {
 
 beforeEach(async () => {
   await env.DB.exec("DELETE FROM analyses");
-  await env.DB.exec("DELETE FROM llm_calls");
+  await env.DB.exec("DELETE FROM llm_calls WHERE step = 'analysis'");
 });
 
 describe("Analysis", () => {
@@ -120,7 +121,7 @@ describe("Analysis", () => {
     const { app } = useOpenRouter(completion(analysisContent([3, 3, 3, 3, 3])));
     await run(app);
     const analysis = await env.DB.prepare("SELECT id FROM analyses").first<any>();
-    const { results } = await env.DB.prepare("SELECT * FROM llm_calls").all<any>();
+    const { results } = await env.DB.prepare("SELECT * FROM llm_calls WHERE step = 'analysis'").all<any>();
     expect(results).toHaveLength(1);
     const row = results[0];
     expect(row).toMatchObject({
@@ -144,7 +145,7 @@ describe("Analysis", () => {
     const { app } = useOpenRouter(completion({ verdict: "analysis", summary: {} }));
     const events = await run(app);
     expect(events.at(-1)!.event).toBe("error");
-    const row = await env.DB.prepare("SELECT status, error, output, prompt_tokens FROM llm_calls").first<any>();
+    const row = await env.DB.prepare("SELECT status, error, output, prompt_tokens FROM llm_calls WHERE step = 'analysis'").first<any>();
     expect(row.status).toBe("invalid");
     expect(row.error).toBeTruthy();
     expect(row.prompt_tokens).toBe(1200);
@@ -156,7 +157,7 @@ describe("Analysis", () => {
     const { app } = useOpenRouter({ ok: false, status: 502, body: { error: { code: 502, message: "Provider returned error" } } });
     const events = await run(app);
     expect(events.at(-1)!.event).toBe("error");
-    const row = await env.DB.prepare("SELECT status, error, prompt_tokens FROM llm_calls").first<any>();
+    const row = await env.DB.prepare("SELECT status, error, prompt_tokens FROM llm_calls WHERE step = 'analysis'").first<any>();
     expect(row.status).toBe("error");
     expect(row.error).toContain("Provider returned error");
     expect(row.prompt_tokens).toBeNull();

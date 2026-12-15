@@ -1,12 +1,15 @@
-import { modelAnalysisSchema, type AnalysisResult, type VisualRead } from "@lpa/shared";
+import { modelAnalysisSchema, type AnalysisResult, type Issue, type VisualRead } from "@lpa/shared";
 import type { OpenRouterTransport } from "./deps";
 import { buildAnalysisMessages } from "./analysis-prompt";
 import { callModel } from "./router";
 import type { PageOutline } from "./outline";
 import { computeScore } from "./scorer";
 
+/** The Analysis as the model gave it: Issues are not yet checked against the page, so they have no pins. */
+export type UncheckedAnalysis = Omit<AnalysisResult, "issues" | "note"> & { issues: Issue[] };
+
 export type AnalysisOutcome =
-  | { kind: "analysis"; result: AnalysisResult }
+  | { kind: "analysis"; result: UncheckedAnalysis }
   | { kind: "insufficient_content"; reason: string }
   | { kind: "failed"; error: string };
 
@@ -21,13 +24,15 @@ export async function runAnalysis(
   signal?: AbortSignal,
   timeoutMs?: number,
   visualRead?: VisualRead | null,
+  /** Quotes from a first attempt that were not found on the page; set on the single Evidence retry. */
+  failedQuotes?: string[],
 ): Promise<AnalysisOutcome> {
   const res = await callModel({
     transport,
     db,
     analysisId,
     step: "analysis",
-    messages: buildAnalysisMessages(outline, visualRead),
+    messages: buildAnalysisMessages(outline, visualRead, failedQuotes),
     schema: modelAnalysisSchema,
     signal,
     timeoutMs,

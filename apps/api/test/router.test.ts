@@ -4,7 +4,7 @@ import { renderedPageSchema } from "@lpa/shared";
 import { createApp } from "../src/app";
 import type { Deps } from "../src/deps";
 import healthy from "./fixtures/healthy-notion.json";
-import { analysisContent, completion } from "./helpers";
+import { analysisContent, completion, isVisualRequest, visualReadContent } from "./helpers";
 
 type Reply = { ok: boolean; status: number; body: unknown } | "hang";
 
@@ -15,6 +15,7 @@ function useOpenRouter(replies: Reply[], timeoutMs?: number) {
   const deps: Deps = {
     renderer: { render: async () => ({ kind: "rendered", page: renderedPageSchema.parse(healthy) }) },
     openrouter: async (body, signal) => {
+      if (isVisualRequest(body)) return completion(visualReadContent());
       requests.push(body);
       const next = queue.shift() ?? { ok: false, status: 500, body: null };
       if (next === "hang") {
@@ -43,12 +44,12 @@ async function run(app: ReturnType<typeof createApp>) {
 
 const good = () => completion(analysisContent([3, 3, 3, 3, 3]));
 const rows = async () =>
-  (await env.DB.prepare("SELECT model, attempt, status, error FROM llm_calls ORDER BY attempt").all<any>()).results;
+  (await env.DB.prepare("SELECT model, attempt, status, error FROM llm_calls WHERE step = 'analysis' ORDER BY attempt").all<any>()).results;
 const MODELS = ["deepseek/deepseek-v4-pro", "qwen/qwen4-max", "z-ai/glm-5.4"];
 
 beforeEach(async () => {
   await env.DB.exec("DELETE FROM analyses");
-  await env.DB.exec("DELETE FROM llm_calls");
+  await env.DB.exec("DELETE FROM llm_calls WHERE step = 'analysis'");
 });
 
 describe("Model Router: analysis chain", () => {

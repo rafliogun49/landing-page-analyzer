@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { renderedPageSchema, type RenderedPage } from "@lpa/shared";
 import { createApp } from "../src/app";
 import type { Deps, RenderResult } from "../src/deps";
-import { analysisContent, completion } from "./helpers";
+import { analysisContent, completion, isVisualRequest, visualReadContent } from "./helpers";
 import comingSoon from "./fixtures/coming-soon.json";
 import botBlock from "./fixtures/bot-block-zillow.json";
 import healthy from "./fixtures/healthy-notion.json";
@@ -39,7 +39,7 @@ function fakeRenderer(...results: RenderResult[]) {
         return queue.shift() ?? last ?? { kind: "unreadable", reason: "load_failed" };
       },
     },
-    openrouter: async () => completion(analysisContent([3, 3, 3, 3, 3])),
+    openrouter: async (body) => completion(isVisualRequest(body) ? visualReadContent() : analysisContent([3, 3, 3, 3, 3])),
     sleep: async () => {},
   };
   return { deps, calls };

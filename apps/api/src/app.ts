@@ -3,16 +3,11 @@ import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { Bindings, Deps, Env } from "./deps";
 import { runAnalysis } from "./analysis";
+import { checkEvidence } from "./evidence";
 import { buildOutline, MIN_WORDS } from "./outline";
 import { looksBlocked } from "./render-page";
 import { runVisualRead } from "./visual-read";
 import { realDeps } from "./real-deps";
-
-/** Step still stubbed until its ticket lands: Evidence check (#8). */
-const stubStep = async (send: (e: AnalysisEvent) => Promise<void>, name: "check", label: string) => {
-  await send({ event: "step", data: { name, status: "active" } });
-  await send({ event: "step", data: { name, status: "done", detail: label } });
-};
 
 const DEFAULT_RETRY_MS = 20_000;
 const BUSY_MESSAGE = "We're busy analyzing other pages right now. Please try again in a minute.";
@@ -106,16 +101,43 @@ export function createApp(makeDeps: (env: Bindings) => Deps = realDeps) {
           await send({ event: "unreadable", data: { reason: "insufficient_content", message: outcome.reason } });
           return;
         }
-        const { summary, score, issues } = outcome.result;
         await send({ event: "step", data: { name: "analyze", status: "done", detail: "Analyzed against the Primary Action" } });
+
+        // Evidence check: only Issues whose quote is on the page survive; one retry if fewer than 3 do.
+        await send({ event: "step", data: { name: "check", status: "active" } });
+        const MIN_ISSUES = 3;
+        let analysis = outcome.result;
+        let check = checkEvidence(rendered.page, analysis.issues);
+        if (check.checked.length < MIN_ISSUES) {
+          const retry = await runAnalysis(deps.openrouter, c.env.DB, id, outline, c.req.raw.signal, deps.modelTimeoutMs, visualRead, check.failedQuotes);
+          if (retry.kind === "analysis") {
+            const retryCheck = checkEvidence(rendered.page, retry.result.issues);
+            if (retryCheck.checked.length >= check.checked.length) {
+              analysis = retry.result;
+              check = retryCheck;
+            }
+          }
+        }
+        const { summary, score } = analysis;
+        const issues = check.checked;
+        const note =
+          issues.length < MIN_ISSUES
+            ? `We could only verify ${issues.length} ${issues.length === 1 ? "issue" : "issues"} against the words on your page, so that's all we're showing. We never show findings we can't point to.`
+            : undefined;
+        const dropped = analysis.issues.length - issues.length;
+        await send({
+          event: "step",
+          data: { name: "check", status: "done", detail: dropped ? `Verified ${issues.length} of ${analysis.issues.length} issues` : "Checked evidence" },
+        });
         await send({ event: "summary", data: summary });
         await send({ event: "score", data: score });
         for (const issue of issues) await send({ event: "issue", data: issue });
+        if (note) await send({ event: "note", data: { message: note } });
 
-        await stubStep(send, "check", "Checked evidence");
+        const result = { summary, score, issues, ...(note ? { note } : {}) };
         const status = stream.aborted ? "error" : "done";
         await c.env.DB.prepare("UPDATE analyses SET status = ?, score = ?, result_json = ? WHERE id = ?")
-          .bind(status, score.score, JSON.stringify(outcome.result), id)
+          .bind(status, score.score, JSON.stringify(result), id)
           .run();
         if (!stream.aborted) await send({ event: "done", data: {} });
       },

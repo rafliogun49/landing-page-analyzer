@@ -1,4 +1,5 @@
-import type { Issue, PageSummary, ScoreBand, ScoreEvent } from "@lpa/shared";
+import { useState } from "react";
+import type { PageSummary, PinnedIssue, ScoreBand, ScoreEvent, ScreenshotEvent } from "@lpa/shared";
 
 const BOOK_CALL_URL = "https://kpimedia.co";
 const CIRCLE = 2 * Math.PI * 58;
@@ -12,8 +13,9 @@ const BAND_STYLE: Record<ScoreBand, { bg: string; fg: string; ring: string }> = 
 
 const ratingColor = (r: number) => (r >= 4 ? "#12a06b" : r === 3 ? "#1a2ccb" : "#b4322a");
 
-export function Results(props: { url: string; summary: PageSummary; score: ScoreEvent; issues: Issue[]; onReset: () => void }) {
-  const { summary, score, issues } = props;
+export function Results(props: { url: string; summary: PageSummary; score: ScoreEvent; issues: PinnedIssue[]; shot: ScreenshotEvent | null; note: string | null; onReset: () => void }) {
+  const { summary, score, issues, shot } = props;
+  const [selected, setSelected] = useState<number | null>(null);
   const band = BAND_STYLE[score.band];
   const host = props.url.replace(/^https?:\/\//, "").replace(/\/$/, "");
   return (
@@ -71,25 +73,45 @@ export function Results(props: { url: string; summary: PageSummary; score: Score
         </section>
       </div>
 
-      <section aria-label="Issues and fixes" className="issues">
-        <h2 className="issues-title">{issues.length} things stopping visitors from taking action</h2>
-        {issues.map((it, i) => (
-          <article key={i} className="issue-card">
-            <span className={`pin ${it.severity}`}>{i + 1}</span>
-            <div className="issue-body">
-              <div className="issue-tags">
-                <span className={`sev ${it.severity}`}>{it.severity[0].toUpperCase() + it.severity.slice(1)}</span>
-                <span className="tag">{it.section}</span>
-                {it.visual && <span className="tag visual">Visual</span>}
+      <div className="results-main">
+        <section aria-label="Issues and fixes" className="issues">
+          <h2 className="issues-title">
+            {issues.length} {issues.length === 1 ? "thing" : "things"} stopping visitors from taking action
+          </h2>
+          {props.note && <p className="issues-note" role="note">{props.note}</p>}
+          {issues.map((it, i) => (
+            <article
+              key={i}
+              className={`issue-card${selected === i ? " selected" : ""}`}
+              role="button"
+              tabIndex={0}
+              aria-pressed={selected === i}
+              onClick={() => setSelected(i)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  setSelected(i);
+                }
+              }}
+            >
+              <span className={`pin ${it.severity}`}>{i + 1}</span>
+              <div className="issue-body">
+                <div className="issue-tags">
+                  <span className={`sev ${it.severity}`}>{it.severity[0].toUpperCase() + it.severity.slice(1)}</span>
+                  <span className="tag">{it.section}</span>
+                  {it.visual && <span className="tag visual">Visual</span>}
+                </div>
+                <h3>{it.title}</h3>
+                <span className="evidence">On your page: <b>“{it.evidence}”</b></span>
+                <span><b>Why it matters:</b> {it.why}</span>
+                <span className="fix"><b>Fix:</b> {it.fix}</span>
               </div>
-              <h3>{it.title}</h3>
-              <span className="evidence">On your page: <b>“{it.evidence}”</b></span>
-              <span><b>Why it matters:</b> {it.why}</span>
-              <span className="fix"><b>Fix:</b> {it.fix}</span>
-            </div>
-          </article>
-        ))}
-      </section>
+            </article>
+          ))}
+        </section>
+
+        {shot && <PageShot shot={shot} issues={issues} selected={selected} onSelect={setSelected} />}
+      </div>
 
       <section className="cta-band">
         <div>
@@ -99,5 +121,44 @@ export function Results(props: { url: string; summary: PageSummary; score: Score
         <a className="cta-white" href={BOOK_CALL_URL}>Book a strategy call</a>
       </section>
     </div>
+  );
+}
+
+const FIRST_SCREEN = 900;
+const TILE = 1800;
+
+/** The page's screenshots stacked top to bottom, with a numbered pin on each Issue's matched block. */
+function PageShot(props: { shot: ScreenshotEvent; issues: PinnedIssue[]; selected: number | null; onSelect: (i: number) => void }) {
+  const { shot } = props;
+  // Tiles stop after a few screens, so pins below the captured part are left off.
+  const covered = Math.min(shot.page.height, FIRST_SCREEN + TILE * shot.tiles.length);
+  return (
+    <section aria-label="Your page with issues marked" className="page-shot">
+      <div className="page-shot-head"><span>Your page, issues pinned</span><span>Click an issue</span></div>
+      <div className="page-shot-frame">
+        <img src={`data:image/jpeg;base64,${shot.first}`} alt="Your page, first screen" />
+        {shot.tiles.map((t, i) => (
+          <img key={i} src={`data:image/jpeg;base64,${t}`} alt="" />
+        ))}
+        {props.issues.map((it, i) => {
+          if (!it.pin) return null;
+          const top = (it.pin.y * shot.page.height) / covered;
+          if (top > 1) return null;
+          return (
+            <button
+              key={i}
+              type="button"
+              className={`shot-pin ${it.severity}${props.selected === i ? " on" : ""}`}
+              style={{ top: `${top * 100}%`, left: `${it.pin.x * 100}%` }}
+              aria-label={`Issue ${i + 1}: ${it.title}`}
+              aria-pressed={props.selected === i}
+              onClick={() => props.onSelect(i)}
+            >
+              {i + 1}
+            </button>
+          );
+        })}
+      </div>
+    </section>
   );
 }

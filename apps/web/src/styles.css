@@ -95,6 +95,19 @@ h1 { margin: 0; font-family: "Funnel Display", sans-serif; font-weight: 700; fon
 .bar { height: 8px; border-radius: 99px; background: var(--border); overflow: hidden; }
 .bar > div { height: 100%; border-radius: 99px; }
 .criterion-reason { font-size: 15px; line-height: 1.4; color: var(--muted); }
+.results-main { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.results-main .issues { flex: 2 1 460px; min-width: 0; }
+.issues-note { margin: 0; padding: 12px 16px; border-radius: 12px; background: #fff2bf; color: #7a5b00; font-size: 15px; line-height: 1.5; }
+.issue-card { cursor: pointer; }
+.issue-card.selected { border-color: var(--blue); }
+.issue-card.selected .pin { background: var(--blue); box-shadow: 0 0 0 5px rgba(26, 44, 203, 0.25); }
+.page-shot { flex: 1 1 340px; max-width: 460px; position: sticky; top: 16px; background: #fff; border: 1px solid var(--border); border-radius: 24px; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+.page-shot-head { display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); }
+.page-shot-frame { position: relative; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; line-height: 0; }
+.page-shot-frame img { width: 100%; height: auto; display: block; }
+.shot-pin { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; padding: 0; border: 0; border-radius: 50%; background: var(--navy); color: #fff; font: 700 13px/26px sans-serif; text-align: center; cursor: pointer; box-shadow: 0 2px 6px rgba(8, 24, 44, 0.3); }
+.shot-pin.high { background: var(--red); }
+.shot-pin.on { background: var(--blue); box-shadow: 0 0 0 5px rgba(26, 44, 203, 0.25); z-index: 1; }
 .issues { display: flex; flex-direction: column; gap: 14px; }
 .issues-title { margin: 0; font-family: "Funnel Display", sans-serif; font-size: 28px; }
 .issue-card { background: #fff; border: 2px solid var(--border); border-radius: 20px; padding: 22px 24px; display: flex; gap: 16px; }
