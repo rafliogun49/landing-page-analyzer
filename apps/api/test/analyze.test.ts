@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { renderedPageSchema, type RenderedPage } from "@lpa/shared";
 import { createApp } from "../src/app";
 import type { Deps, RenderResult } from "../src/deps";
+import { analysisContent, completion } from "./helpers";
 import comingSoon from "./fixtures/coming-soon.json";
 import botBlock from "./fixtures/bot-block-zillow.json";
 import healthy from "./fixtures/healthy-notion.json";
@@ -38,7 +39,7 @@ function fakeRenderer(...results: RenderResult[]) {
         return queue.shift() ?? last ?? { kind: "unreadable", reason: "load_failed" };
       },
     },
-    openrouter: async () => ({ ok: false, status: 500, body: null }),
+    openrouter: async () => completion(analysisContent([3, 3, 3, 3, 3])),
     sleep: async () => {},
   };
   return { deps, calls };
@@ -74,7 +75,7 @@ describe("POST /api/analyze", () => {
     const events = parseSSE(await res.text());
     const names = events.map((e) => e.event);
     expect(names.at(-1)).toBe("done");
-    expect(names.slice(0, -1).every((n) => n === "step" || n === "screenshot")).toBe(true);
+    expect(names.slice(0, -1).every((n) => ["step", "screenshot", "summary", "score", "issue"].includes(n))).toBe(true);
     expect(names.length).toBeGreaterThan(2);
     expect(events[0].data).toMatchObject({ status: "active" });
 

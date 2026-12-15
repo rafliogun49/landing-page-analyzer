@@ -1,6 +1,7 @@
-import { normalizeUrl, UNREADABLE_MESSAGES, type ScreenshotEvent, type StepEvent, type StepName, type UnreadableReason } from "@lpa/shared";
+import { normalizeUrl, type Issue, type PageSummary, type ScoreEvent, UNREADABLE_MESSAGES, type ScreenshotEvent, type StepEvent, type StepName, type UnreadableReason } from "@lpa/shared";
 import { useRef, useState, type FormEvent } from "react";
 import { Logo } from "./Logo";
+import { Results } from "./Results";
 import { streamAnalyze } from "./stream";
 
 const BOOK_CALL_URL = "https://kpimedia.co";
@@ -24,6 +25,9 @@ export function App() {
   const [streamError, setStreamError] = useState<string | null>(null);
   const [shot, setShot] = useState<ScreenshotEvent | null>(null);
   const [unreadable, setUnreadable] = useState<{ reason: UnreadableReason; message: string } | null>(null);
+  const [summary, setSummary] = useState<PageSummary | null>(null);
+  const [score, setScore] = useState<ScoreEvent | null>(null);
+  const [issues, setIssues] = useState<Issue[]>([]);
   const abortRef = useRef<AbortController | null>(null);
 
   async function onSubmit(e: FormEvent) {
@@ -38,6 +42,9 @@ export function App() {
     setSteps({});
     setShot(null);
     setUnreadable(null);
+    setSummary(null);
+    setScore(null);
+    setIssues([]);
     setUrl(normalized);
     setPhase("analyzing");
     abortRef.current?.abort();
@@ -51,6 +58,13 @@ export function App() {
           setSteps((prev) => ({ ...prev, [s.name]: { status: s.status, detail: s.detail ?? prev[s.name]?.detail } }));
         } else if (msg.event === "screenshot") {
           setShot(msg.data);
+        } else if (msg.event === "summary") {
+          setSummary(msg.data);
+        } else if (msg.event === "score") {
+          setScore(msg.data);
+        } else if (msg.event === "issue") {
+          const issue = msg.data;
+          setIssues((prev) => [...prev, issue]);
         } else if (msg.event === "unreadable") {
           setUnreadable(msg.data);
           finished = true;
@@ -76,6 +90,9 @@ export function App() {
     setShot(null);
     setUnreadable(null);
     setStreamError(null);
+    setSummary(null);
+    setScore(null);
+    setIssues([]);
   }
 
   return (
@@ -96,6 +113,8 @@ export function App() {
           <Home url={url} setUrl={setUrl} error={fieldError} onSubmit={onSubmit} />
         ) : unreadable ? (
           <Unreadable url={url} reason={unreadable.reason} message={unreadable.message} onReset={reset} />
+        ) : score && summary && phase === "finished" ? (
+          <Results url={url} summary={summary} score={score} issues={issues} onReset={reset} />
         ) : (
           <Timeline url={url} steps={steps} shot={shot} error={streamError} done={phase === "finished"} onReset={reset} />
         )}

@@ -31,7 +31,7 @@ export const stepEventSchema = z.object({
 });
 export type StepEvent = z.infer<typeof stepEventSchema>;
 
-export const unreadableReasonSchema = z.enum(["load_failed", "not_html", "timeout", "blocked", "too_little_content"]);
+export const unreadableReasonSchema = z.enum(["load_failed", "not_html", "timeout", "blocked", "too_little_content", "insufficient_content"]);
 export type UnreadableReason = z.infer<typeof unreadableReasonSchema>;
 
 /** Plain-language message shown to the owner for each Unreadable reason. */
@@ -52,6 +52,10 @@ export const UNREADABLE_MESSAGES: Record<UnreadableReason, { label: string; mess
     label: "Too little content",
     message: "The page has too little text to judge honestly, so we're not giving it a score.",
   },
+  insufficient_content: {
+    label: "Not enough to judge",
+    message: "The page doesn't give enough information to judge honestly, so we're not giving it a score.",
+  },
   blocked: {
     label: "Page blocked our visit",
     message: "The page stopped our visit with bot protection, a login wall or an access check, so we couldn't see what a visitor sees.",
@@ -67,8 +71,84 @@ export const screenshotEventSchema = z.object({
 });
 export type ScreenshotEvent = z.infer<typeof screenshotEventSchema>;
 
+export const CRITERIA = [
+  { key: "offer_clarity", name: "Offer clarity", weight: 25 },
+  { key: "primary_action", name: "Primary Action", weight: 25 },
+  { key: "trust_proof", name: "Trust & proof", weight: 20 },
+  { key: "visual_hierarchy", name: "Visual hierarchy", weight: 15 },
+  { key: "friction_objections", name: "Friction & objections", weight: 15 },
+] as const;
+export type CriterionKey = (typeof CRITERIA)[number]["key"];
+
+export const severitySchema = z.enum(["high", "medium", "low"]);
+export type Severity = z.infer<typeof severitySchema>;
+
+export const pageSummarySchema = z.object({
+  offer: z.string().min(1),
+  audience: z.string().min(1),
+  primaryAction: z.string().min(1),
+});
+export type PageSummary = z.infer<typeof pageSummarySchema>;
+
+export const ratingSchema = z.number().int().min(1).max(5);
+export const criterionRatingSchema = z.object({ rating: ratingSchema, reason: z.string().min(1) });
+
+export const issueSchema = z.object({
+  severity: severitySchema,
+  /** The Section the Evidence was found in, such as Hero or Pricing. */
+  section: z.string().min(1),
+  /** Quote copied word for word from the page. */
+  evidence: z.string().min(1),
+  visual: z.boolean(),
+  title: z.string().min(1),
+  why: z.string().min(1),
+  fix: z.string().min(1),
+});
+export type Issue = z.infer<typeof issueSchema>;
+
+/** What the model must return: an insufficient_content verdict, or a full Analysis. */
+export const modelAnalysisSchema = z.discriminatedUnion("verdict", [
+  z.object({ verdict: z.literal("insufficient_content"), reason: z.string().min(1) }),
+  z.object({
+    verdict: z.literal("analysis"),
+    summary: pageSummarySchema,
+    criteria: z.object({
+      offer_clarity: criterionRatingSchema,
+      primary_action: criterionRatingSchema,
+      trust_proof: criterionRatingSchema,
+      visual_hierarchy: criterionRatingSchema,
+      friction_objections: criterionRatingSchema,
+    }),
+    issues: z.array(issueSchema).min(3).max(5),
+  }),
+]);
+export type ModelAnalysis = z.infer<typeof modelAnalysisSchema>;
+
+export const scoreBandSchema = z.enum(["Losing visitors", "Needs work", "Solid", "Strong"]);
+export type ScoreBand = z.infer<typeof scoreBandSchema>;
+
+export const scoreEventSchema = z.object({
+  score: z.number().int().min(0).max(100),
+  band: scoreBandSchema,
+  criteria: z.array(
+    z.object({ key: z.string(), name: z.string(), weight: z.number(), rating: ratingSchema, reason: z.string() }),
+  ),
+});
+export type ScoreEvent = z.infer<typeof scoreEventSchema>;
+
+/** Stored in `analyses.result_json` and rebuilt from the summary, score and issue events. */
+export const analysisResultSchema = z.object({
+  summary: pageSummarySchema,
+  score: scoreEventSchema,
+  issues: z.array(issueSchema),
+});
+export type AnalysisResult = z.infer<typeof analysisResultSchema>;
+
 export const analysisEventSchema = z.discriminatedUnion("event", [
   z.object({ event: z.literal("step"), data: stepEventSchema }),
+  z.object({ event: z.literal("summary"), data: pageSummarySchema }),
+  z.object({ event: z.literal("score"), data: scoreEventSchema }),
+  z.object({ event: z.literal("issue"), data: issueSchema }),
   z.object({ event: z.literal("screenshot"), data: screenshotEventSchema }),
   z.object({
     event: z.literal("unreadable"),

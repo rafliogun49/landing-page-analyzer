@@ -1,0 +1,103 @@
+import type { Issue, PageSummary, ScoreBand, ScoreEvent } from "@lpa/shared";
+
+const BOOK_CALL_URL = "https://kpimedia.co";
+const CIRCLE = 2 * Math.PI * 58;
+
+const BAND_STYLE: Record<ScoreBand, { bg: string; fg: string; ring: string }> = {
+  "Losing visitors": { bg: "#fde4e1", fg: "#b4322a", ring: "#ff7a6e" },
+  "Needs work": { bg: "#fff2bf", fg: "#7a5b00", ring: "#ffcc00" },
+  Solid: { bg: "#ddf6ea", fg: "#0b3b27", ring: "#12a06b" },
+  Strong: { bg: "#ddf6ea", fg: "#0b3b27", ring: "#12a06b" },
+};
+
+const ratingColor = (r: number) => (r >= 4 ? "#12a06b" : r === 3 ? "#1a2ccb" : "#b4322a");
+
+export function Results(props: { url: string; summary: PageSummary; score: ScoreEvent; issues: Issue[]; onReset: () => void }) {
+  const { summary, score, issues } = props;
+  const band = BAND_STYLE[score.band];
+  const host = props.url.replace(/^https?:\/\//, "").replace(/\/$/, "");
+  return (
+    <div className="results">
+      <div className="results-head">
+        <div>
+          <span className="analyzing-url">{host} · analyzed just now</span>
+          <h1>Your page scores {score.score}. Here's what's costing you visitors.</h1>
+        </div>
+        <button type="button" className="btn-outline" onClick={props.onReset}>Analyze another page</button>
+      </div>
+
+      <div className="results-top">
+        <section aria-label="Score" className="score-card">
+          <div className="score-row">
+            <div className="ring">
+              <svg role="img" aria-label={`Score ${score.score} out of 100`} width="136" height="136" viewBox="0 0 136 136">
+                <circle cx="68" cy="68" r="58" fill="none" stroke="#102544" strokeWidth="14" />
+                <circle
+                  cx="68" cy="68" r="58" fill="none" stroke={band.ring} strokeWidth="14" strokeLinecap="round"
+                  strokeDasharray={`${(CIRCLE * score.score) / 100} ${CIRCLE}`} transform="rotate(-90 68 68)"
+                />
+              </svg>
+              <div className="ring-num">{score.score}</div>
+            </div>
+            <div className="score-meta">
+              <span className="band-pill" style={{ background: band.bg, color: band.fg }}>{score.band}</span>
+              <span className="score-note">Out of 100. Bands: 0–49 losing visitors · 50–69 needs work · 70–84 solid · 85+ strong</span>
+            </div>
+          </div>
+          <div className="score-rule" />
+          <div className="summary">
+            <span className="eyebrow">Page summary</span>
+            <span className="goal-pill">Main goal: {summary.primaryAction}</span>
+            <p><b>Offer:</b> {summary.offer}</p>
+            <p><b>For:</b> {summary.audience}</p>
+          </div>
+        </section>
+
+        <section aria-label="Score breakdown" className="breakdown">
+          <div className="breakdown-head">
+            <h2>How we scored it</h2>
+            <span>Each criterion rated 1–5, weighted</span>
+          </div>
+          {score.criteria.map((c) => (
+            <div key={c.key} className="criterion">
+              <div className="criterion-row">
+                <span className="criterion-name">{c.name} <span className="criterion-weight">· {c.weight}%</span></span>
+                <b>{c.rating}/5</b>
+              </div>
+              <div className="bar"><div style={{ width: `${c.rating * 20}%`, background: ratingColor(c.rating) }} /></div>
+              <span className="criterion-reason">{c.reason}</span>
+            </div>
+          ))}
+        </section>
+      </div>
+
+      <section aria-label="Issues and fixes" className="issues">
+        <h2 className="issues-title">{issues.length} things stopping visitors from taking action</h2>
+        {issues.map((it, i) => (
+          <article key={i} className="issue-card">
+            <span className={`pin ${it.severity}`}>{i + 1}</span>
+            <div className="issue-body">
+              <div className="issue-tags">
+                <span className={`sev ${it.severity}`}>{it.severity[0].toUpperCase() + it.severity.slice(1)}</span>
+                <span className="tag">{it.section}</span>
+                {it.visual && <span className="tag visual">Visual</span>}
+              </div>
+              <h3>{it.title}</h3>
+              <span className="evidence">On your page: <b>“{it.evidence}”</b></span>
+              <span><b>Why it matters:</b> {it.why}</span>
+              <span className="fix"><b>Fix:</b> {it.fix}</span>
+            </div>
+          </article>
+        ))}
+      </section>
+
+      <section className="cta-band">
+        <div>
+          <h2>Want us to fix these for you?</h2>
+          <p>KPI Media builds and runs landing pages and ads for SMEs, with your KPI agreed in writing.</p>
+        </div>
+        <a className="cta-white" href={BOOK_CALL_URL}>Book a strategy call</a>
+      </section>
+    </div>
+  );
+}

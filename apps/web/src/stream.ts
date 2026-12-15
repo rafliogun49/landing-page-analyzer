@@ -1,9 +1,12 @@
-import { screenshotEventSchema, stepEventSchema, unreadableReasonSchema, type ScreenshotEvent, type StepEvent, type UnreadableReason } from "@lpa/shared";
+import { issueSchema, pageSummarySchema, scoreEventSchema, screenshotEventSchema, stepEventSchema, unreadableReasonSchema, type Issue, type PageSummary, type ScoreEvent, type ScreenshotEvent, type StepEvent, type UnreadableReason } from "@lpa/shared";
 import { z } from "zod";
 
 export type StreamMessage =
   | { event: "step"; data: StepEvent }
   | { event: "screenshot"; data: ScreenshotEvent }
+  | { event: "summary"; data: PageSummary }
+  | { event: "score"; data: ScoreEvent }
+  | { event: "issue"; data: Issue }
   | { event: "unreadable"; data: { reason: UnreadableReason; message: string } }
   | { event: "done"; data: Record<string, never> }
   | { event: "error"; data: { message: string } };
@@ -42,6 +45,9 @@ export async function* streamAnalyze(url: string, signal?: AbortSignal): AsyncGe
       const json = JSON.parse(data.join("\n"));
       if (event === "step") yield { event, data: stepEventSchema.parse(json) };
       else if (event === "screenshot") yield { event, data: screenshotEventSchema.parse(json) };
+      else if (event === "summary") yield { event, data: pageSummarySchema.parse(json) };
+      else if (event === "score") yield { event, data: scoreEventSchema.parse(json) };
+      else if (event === "issue") yield { event, data: issueSchema.parse(json) };
       else if (event === "unreadable") yield { event, data: unreadableSchema.parse(json) };
       else if (event === "done" || event === "error") yield { event, data: json };
     }

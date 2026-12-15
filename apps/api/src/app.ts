@@ -2,15 +2,16 @@ import { analyzeRequestSchema, normalizeUrl, UNREADABLE_MESSAGES, type AnalysisE
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { Bindings, Deps, Env } from "./deps";
+import { runAnalysis } from "./analysis";
 import { buildOutline, MIN_WORDS } from "./outline";
 import { looksBlocked } from "./render-page";
 import { realDeps } from "./real-deps";
 
-const STUB_STEPS = [
-  { name: "look", label: "Looked at the design" },
-  { name: "analyze", label: "Analyzed against the Primary Action" },
-  { name: "check", label: "Checked evidence" },
-] as const;
+/** Steps still stubbed until their tickets land: Visual Read (#9) and Evidence check (#8). */
+const stubStep = async (send: (e: AnalysisEvent) => Promise<void>, name: "look" | "check", label: string) => {
+  await send({ event: "step", data: { name, status: "active" } });
+  await send({ event: "step", data: { name, status: "done", detail: label } });
+};
 
 const DEFAULT_RETRY_MS = 20_000;
 const BUSY_MESSAGE = "We're busy analyzing other pages right now. Please try again in a minute.";
@@ -83,13 +84,33 @@ export function createApp(makeDeps: (env: Bindings) => Deps = realDeps) {
           data: { name: "read", status: "done", detail: `${plural(sections, "section")}, ${plural(words, "word")}, ${plural(buttons, "button")}` },
         });
 
-        for (const step of STUB_STEPS) {
-          if (stream.aborted) break;
-          await send({ event: "step", data: { name: step.name, status: "active" } });
-          await send({ event: "step", data: { name: step.name, status: "done", detail: step.label } });
+        await stubStep(send, "look", "Looked at the design");
+
+        await send({ event: "step", data: { name: "analyze", status: "active" } });
+        const outcome = await runAnalysis(deps.openrouter, c.env.DB, id, outline, c.req.raw.signal);
+        if (outcome.kind === "failed") {
+          await c.env.DB.prepare("UPDATE analyses SET status = 'error' WHERE id = ?").bind(id).run();
+          await send({ event: "error", data: { message: "We couldn't finish analyzing this page. Please try again in a minute." } });
+          return;
         }
+        if (outcome.kind === "insufficient_content") {
+          await c.env.DB.prepare("UPDATE analyses SET status = 'unreadable', unreadable_reason = 'insufficient_content' WHERE id = ?")
+            .bind(id)
+            .run();
+          await send({ event: "unreadable", data: { reason: "insufficient_content", message: outcome.reason } });
+          return;
+        }
+        const { summary, score, issues } = outcome.result;
+        await send({ event: "step", data: { name: "analyze", status: "done", detail: "Analyzed against the Primary Action" } });
+        await send({ event: "summary", data: summary });
+        await send({ event: "score", data: score });
+        for (const issue of issues) await send({ event: "issue", data: issue });
+
+        await stubStep(send, "check", "Checked evidence");
         const status = stream.aborted ? "error" : "done";
-        await c.env.DB.prepare("UPDATE analyses SET status = ? WHERE id = ?").bind(status, id).run();
+        await c.env.DB.prepare("UPDATE analyses SET status = ?, score = ?, result_json = ? WHERE id = ?")
+          .bind(status, score.score, JSON.stringify(outcome.result), id)
+          .run();
         if (!stream.aborted) await send({ event: "done", data: {} });
       },
       async (_err, stream) => {
