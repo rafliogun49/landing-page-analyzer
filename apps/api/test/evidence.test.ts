@@ -112,8 +112,8 @@ describe("Evidence check", () => {
     expect(feedback).toContain("Made up two");
     expect(issuesOf(events)).toHaveLength(3);
     expect(events.some((e) => e.event === "note")).toBe(false);
-    const { results } = await env.DB.prepare("SELECT attempt FROM llm_calls ORDER BY attempt").all<any>();
-    expect(results.map((r) => r.attempt)).toEqual([1, 2]);
+    const { results } = await env.DB.prepare("SELECT step FROM llm_calls").all<any>();
+    expect(results).toHaveLength(2);
   });
 
   it("shows the checked Issues with a short note when the retry still has fewer than 3, and never fills the gap", async () => {

@@ -88,7 +88,7 @@ export function createApp(makeDeps: (env: Bindings) => Deps = realDeps) {
         await stubStep(send, "look", "Looked at the design");
 
         await send({ event: "step", data: { name: "analyze", status: "active" } });
-        const outcome = await runAnalysis(deps.openrouter, c.env.DB, id, outline, c.req.raw.signal);
+        const outcome = await runAnalysis(deps.openrouter, c.env.DB, id, outline, c.req.raw.signal, deps.modelTimeoutMs);
         if (outcome.kind === "failed") {
           await c.env.DB.prepare("UPDATE analyses SET status = 'error' WHERE id = ?").bind(id).run();
           await send({ event: "error", data: { message: "We couldn't finish analyzing this page. Please try again in a minute." } });
@@ -109,7 +109,7 @@ export function createApp(makeDeps: (env: Bindings) => Deps = realDeps) {
         let analysis = outcome.result;
         let check = checkEvidence(rendered.page, analysis.issues);
         if (check.checked.length < MIN_ISSUES) {
-          const retry = await runAnalysis(deps.openrouter, c.env.DB, id, outline, c.req.raw.signal, check.failedQuotes);
+          const retry = await runAnalysis(deps.openrouter, c.env.DB, id, outline, c.req.raw.signal, deps.modelTimeoutMs, check.failedQuotes);
           if (retry.kind === "analysis") {
             const retryCheck = checkEvidence(rendered.page, retry.result.issues);
             if (retryCheck.checked.length >= check.checked.length) {
