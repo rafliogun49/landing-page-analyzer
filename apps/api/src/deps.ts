@@ -24,6 +24,8 @@ export interface Deps {
   openrouter: OpenRouterTransport;
   /** Waits between a 429 and its retry; replaced by a no-op in tests. */
   sleep: (ms: number) => Promise<void>;
+  /** Test-only override of every model timeout. */
+  modelTimeoutMs?: number;
 }
 
 export interface Bindings {

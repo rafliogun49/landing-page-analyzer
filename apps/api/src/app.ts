@@ -87,7 +87,7 @@ export function createApp(makeDeps: (env: Bindings) => Deps = realDeps) {
         await stubStep(send, "look", "Looked at the design");
 
         await send({ event: "step", data: { name: "analyze", status: "active" } });
-        const outcome = await runAnalysis(deps.openrouter, c.env.DB, id, outline, c.req.raw.signal);
+        const outcome = await runAnalysis(deps.openrouter, c.env.DB, id, outline, c.req.raw.signal, deps.modelTimeoutMs);
         if (outcome.kind === "failed") {
           await c.env.DB.prepare("UPDATE analyses SET status = 'error' WHERE id = ?").bind(id).run();
           await send({ event: "error", data: { message: "We couldn't finish analyzing this page. Please try again in a minute." } });
